@@ -85,6 +85,10 @@ trait FakeProviders
                 return $this->fakeWhatsApp($request);
             }
 
+            if ($url === 'http://slack-web:3190/send' && isset($this->providerOverrides['slack_web'])) {
+                return ($this->providerOverrides['slack_web'])($request);
+            }
+
             if (str_contains($url, 'slack.test')) {
                 if (isset($this->providerOverrides['slack']) && ($r = ($this->providerOverrides['slack'])($request))) {
                     return $r;

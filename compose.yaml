@@ -7,6 +7,10 @@ services:
     init: true
     restart: unless-stopped
     environment:
+      SLACK_WEB_ENABLED: ${SLACK_WEB_ENABLED:-false}
+      SLACK_WEB_SECRET: ${SLACK_WEB_SECRET:-}
+      SLACK_THREAD_PIN_CHANNEL_ID: ${SLACK_THREAD_PIN_CHANNEL_ID:-}
+      SLACK_THREAD_PIN_TS: ${SLACK_THREAD_PIN_TS:-}
       BRIDGE_DOMAIN: ${BRIDGE_DOMAIN:-}
     ports:
       - "${BRIDGE_HTTP:-127.0.0.1:8000:8000}"
@@ -18,5 +22,24 @@ services:
       interval: 10s
       timeout: 5s
       retries: 6
+  slack-web:
+    profiles: ["slack-web"]
+    build: ./slack-web
+    init: true
+    restart: unless-stopped
+    shm_size: 512mb
+    mem_limit: 1536m
+    environment:
+      SLACK_WEB_SECRET: ${SLACK_WEB_SECRET:-}
+      SLACK_WEB_WORKSPACE: ${SLACK_WEB_WORKSPACE:-}
+    volumes: ["slack-profile:/profile"]
+    ports: ["127.0.0.1:6091:6091"]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3190/health').then(r=>process.exit(r.ok?0:1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 4
+
 volumes:
+  slack-profile:
   personal-data:

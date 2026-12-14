@@ -3,6 +3,8 @@
 namespace Tests\Feature\Bridge;
 
 use App\Bridge\Routing\MessageRouter;
+use App\Bridge\Support\Destinations;
+use App\Bridge\Support\ProviderException;
 use App\Bridge\Support\SlackIds;
 use App\Enums\BotStatus;
 use App\Jobs\FlushSlackMessage;
@@ -145,6 +147,59 @@ class SlackDriverTest extends TestCase
         $this->postSlackEvent($this->slackBotMessage('Yes *because* see <https://example.com|the docs> &amp; ask <@U0HUMAN01>'))->assertOk();
         $wa = $this->whatsappSends()[0];
         $this->assertSame(['201000000001', 'Yes *because* see the docs (https://example.com) & ask @alicemo772001'], [$wa['to'], $wa['text']['body']]);
+    }
+
+    private function enableWebSender(): void
+    {
+        config([
+            'bridge.slack.web_enabled' => true,
+            'bridge.slack.web_secret' => str_repeat('z', 40),
+            'bridge.slack.pinned_thread_channel_id' => 'DU0TESTBOTS',
+            'bridge.slack.pinned_thread_ts' => '1765000000.000005',
+        ]);
+    }
+
+    public function test_web_sender_routes_text_and_files_to_the_same_chat_without_token_or_api_post(): void
+    {
+        $this->enableWebSender();
+        $this->bridgedUser('Alice', '201000000001', $this->helperbot, 'helperbot');
+        $this->providerOverrides['slack_web'] = fn () => Http::response(['ts' => $this->nextSlackTs()]);
+        $this->postWhatsApp([$this->waMessage('201000000001', '<@U0TESTBOTS> 1 < 2 & 3')])->assertOk();
+        $this->postWhatsApp([$this->waMessage('201000000001', '', null, ['type' => 'image', 'image' => ['id' => 'MEDIA1', 'mime_type' => 'image/jpeg']])])->assertOk();
+        $requests = Http::recorded(fn ($r) => $r->url() === 'http://slack-web:3190/send')->pluck(0);
+        $this->assertCount(2, $requests);
+        foreach ($requests as $r) {
+            $this->assertSame(['DU0TESTBOTS', 'U0TESTBOTS', '1765000000.000005'], [$r['channel'], $r['member'], $r['thread']]);
+            $this->assertTrue($r->hasHeader('Authorization', 'Bearer '.str_repeat('z', 40)));
+            $this->assertStringNotContainsString('xoxp-', $r->body());
+        }
+        $this->assertSame('1 < 2 & 3', $requests[0]['text']);
+        $this->assertSame('WAMEDIABYTES', base64_decode($requests[1]['file']['data']));
+        $this->assertSame([], $this->slackCalls('chat.postMessage'));
+        $this->assertSame([], $this->slackCalls('files.getUploadURLExternal'));
+    }
+
+    public function test_uncertain_web_send_is_not_retried_or_fallback_posted(): void
+    {
+        $this->enableWebSender();
+        $this->providerOverrides['slack_web'] = fn () => Http::response(['error' => 'not_confirmed'], 502);
+        try {
+            Destinations::slack()->sendMessage($this->helperbot, 'test');
+            $this->fail('Unconfirmed delivery was accepted');
+        } catch (ProviderException $e) {
+            $this->assertSame('slack_web_unconfirmed', $e->errorCode);
+            $this->assertFalse($e->retryable);
+        }
+        $this->assertSame([], $this->slackCalls('chat.postMessage'));
+    }
+
+    public function test_web_sender_requires_a_selected_thread(): void
+    {
+        $this->enableWebSender();
+        config(['bridge.slack.pinned_thread_channel_id' => 'DOTHER']);
+        $this->expectException(ProviderException::class);
+        $this->expectExceptionMessage('Select a Slack thread');
+        Destinations::slack()->sendMessage($this->helperbot, 'test');
     }
 
     public function test_only_the_destination_mention_is_active_and_it_is_not_repeated(): void
