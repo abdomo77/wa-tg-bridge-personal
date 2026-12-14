@@ -104,8 +104,6 @@ class ProcessSlackEvent implements ShouldBeEncrypted, ShouldQueue
             return 'empty'; // e.g. a streaming placeholder: its edits arrive as message_changed
         }
 
-        SlackUserGateway::rememberThread($channel, $msg['thread_ts'] ?? null);
-
         $fromId = SlackIds::memberToInt($sender);
         $name = (string) ($info['name'] ?? $sender);
         $base = [

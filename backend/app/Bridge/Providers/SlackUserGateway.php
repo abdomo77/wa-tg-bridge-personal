@@ -70,12 +70,11 @@ class SlackUserGateway implements TelegramGateway
     public function sendMessage(int|string $chatId, string $text, ?int $replyTo = null): array
     {
         $channel = $this->dmChannel($chatId);
-        $res = $this->api('chat.postMessage', array_filter([
+        $res = $this->api('chat.postMessage', [
             'channel' => $channel,
             'text' => mb_substr($this->formatter->toSlack($text), 0, 39000),
-            'thread_ts' => $this->activeThread($channel),
             'unfurl_links' => false,
-        ], fn ($v) => $v !== null));
+        ]);
 
         return $this->message($chatId, (string) $res['ts']);
     }
@@ -100,7 +99,6 @@ class SlackUserGateway implements TelegramGateway
             'files' => json_encode([['id' => $ticket['file_id'], 'title' => $name]]),
             'channel_id' => $channel,
             'initial_comment' => $caption !== null && $caption !== '' ? $this->formatter->toSlack($caption) : null,
-            'thread_ts' => $this->activeThread($channel),
         ], fn ($v) => $v !== null), form: true);
 
         // The share's message ts is not returned synchronously; a time-based id keeps mappings unique.
@@ -211,27 +209,6 @@ class SlackUserGateway implements TelegramGateway
                 throw $e;
             }
         });
-    }
-
-    /** Remembers the thread the agent answered in, so the next message continues the same chat. */
-    public static function rememberThread(string $channel, ?string $threadTs): void
-    {
-        if ($threadTs) {
-            Cache::put("slack:thread:{$channel}", $threadTs, now()->addMinutes(max(1, (int) config('bridge.slack.thread_idle_minutes'))));
-        } else {
-            Cache::forget("slack:thread:{$channel}");
-        }
-    }
-
-    private function activeThread(string $channel): ?string
-    {
-        $pinnedThreadTs = trim((string) ($this->config['pinned_thread_ts'] ?? ''));
-        $pinnedChannelId = trim((string) ($this->config['pinned_thread_channel_id'] ?? ''));
-        if ($pinnedThreadTs !== '' && $pinnedChannelId !== '' && hash_equals($pinnedChannelId, $channel)) {
-            return $pinnedThreadTs;
-        }
-
-        return (int) config('bridge.slack.thread_idle_minutes') > 0 ? Cache::get("slack:thread:{$channel}") : null;
     }
 
     public function ownsDm(string $member, string $channel): bool
