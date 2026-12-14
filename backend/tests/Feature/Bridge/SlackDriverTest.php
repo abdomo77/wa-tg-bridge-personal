@@ -145,7 +145,7 @@ class SlackDriverTest extends TestCase
         $this->assertSame(['201000000001', 'Yes *because* see the docs (https://example.com) & ask @alicemo772001'], [$wa['to'], $wa['text']['body']]);
     }
 
-    public function test_the_conversation_continues_in_the_thread_the_agent_answered_in(): void
+    public function test_follow_ups_stay_in_the_dm_after_a_threaded_agent_reply(): void
     {
         $this->bridgedUser('Alice', '201000000001', $this->helperbot, 'helperbot');
         $this->postWhatsApp([$this->waMessage('201000000001', 'first')])->assertOk();
@@ -154,7 +154,10 @@ class SlackDriverTest extends TestCase
         $this->postSlackEvent($this->slackBotMessage('answer in a thread', ['thread_ts' => $parent]))->assertOk();
         $this->postWhatsApp([$this->waMessage('201000000001', 'follow-up')])->assertOk();
 
-        $this->assertSame([$parent, 'follow-up'], [$this->slackCalls('chat.postMessage')[1]['thread_ts'], $this->slackCalls('chat.postMessage')[1]['text']]);
+        $this->assertSame('answer in a thread', $this->whatsappSends()[0]['text']['body']);
+        $post = $this->slackCalls('chat.postMessage')[1];
+        $this->assertSame(['DU0TESTBOTS', 'follow-up'], [$post['channel'], $post['text']]);
+        $this->assertArrayNotHasKey('thread_ts', $post);
     }
 
     public function test_own_messages_people_and_other_channels_are_never_forwarded(): void
@@ -300,11 +303,13 @@ class SlackDriverTest extends TestCase
 
     public function test_media_from_whatsapp_is_uploaded_to_the_slack_dm(): void
     {
+        config(['bridge.slack.pinned_thread_channel_id' => 'DU0TESTBOTS', 'bridge.slack.pinned_thread_ts' => '1765000000.000001']);
         $this->bridgedUser('Alice', '201000000001', $this->helperbot, 'helperbot');
         $this->postWhatsApp([$this->waMessage('201000000001', '', null, ['type' => 'image', 'image' => ['id' => 'MEDIA1', 'mime_type' => 'image/jpeg', 'caption' => 'look']])])->assertOk();
 
         $this->assertNotEmpty($this->slackCalls('files.getUploadURLExternal'));
         $done = $this->slackCalls('files.completeUploadExternal')[0];
+        $this->assertArrayNotHasKey('thread_ts', $done);
         $this->assertSame(['DU0TESTBOTS', 'look', 'F0UPLOAD1'], [$done['channel_id'], $done['initial_comment'], json_decode($done['files'], true)[0]['id']]);
     }
 

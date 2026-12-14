@@ -37,6 +37,8 @@ bash <(curl -fsSL https://raw.githubusercontent.com/abdomo77/wa-tg-bridge-person
 
 ### ربط Slack بحسابك
 
+الجسر بيبعت كل رسالة وملف من واتساب في المحادثة الخاصة (DM) مباشرة. لو البوت رد في ثريد، الرد بيوصل لواتساب والرسالة اللي بعدها بتفضل في الـDM الرئيسي.
+
 محتاج رابط HTTPS عام لاستقبال الردود. لو اخترت **Slack only** مش محتاج أي حساب تيليجرام.
 
 1. من **الاتصالات ← Slack** افتح [تطبيقات Slack](https://api.slack.com/apps) واختار **Create New App → From a manifest**. اختار مساحة عملك وانسخ [ملف الإعداد](backend/public/slack-manifest.json) بصيغة JSON.
@@ -94,6 +96,8 @@ bash <(curl -fsSL https://raw.githubusercontent.com/abdomo77/wa-tg-bridge-person
 4. Message the bridge number from your everyday phone. Check **Message logs** if a reply does not arrive.
 
 ### Connect your own Slack account
+
+The bridge posts every WhatsApp message and file directly in the Slack DM. If the bot replies in a thread, its reply still reaches WhatsApp and your next message stays at the top level of the DM.
 
 Slack replies require a public HTTPS endpoint. **Slack only** skips Telegram credentials entirely.
 

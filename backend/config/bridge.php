@@ -86,13 +86,9 @@ return [
         'user_token' => env('SLACK_USER_TOKEN'),
         'signing_secret' => env('SLACK_SIGNING_SECRET'),
         'user_id' => env('SLACK_USER_ID'), // optional: the bridge member's id; resolved with auth.test when empty
-        'pinned_thread_channel_id' => env('SLACK_THREAD_PIN_CHANNEL_ID'),
-        'pinned_thread_ts' => env('SLACK_THREAD_PIN_TS'),
         // Agents often post a placeholder and then edit it while they stream. A reply is forwarded only after
         // it stayed unchanged for this many seconds, with its latest text.
         'settle_seconds' => (int) env('SLACK_SETTLE_SECONDS', 4),
-        // Agents answer inside a thread. We keep writing into the agent's latest thread until it is idle this long.
-        'thread_idle_minutes' => (int) env('SLACK_THREAD_IDLE_MINUTES', 720),
         'max_download_bytes' => 100 * 1024 * 1024,
     ],
 
