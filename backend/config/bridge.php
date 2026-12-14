@@ -82,8 +82,6 @@ return [
     | POST /webhooks/slack (user event "message.im"), signed with the app's signing secret.
     */
     'slack' => [
-        'web_enabled' => (bool) env('SLACK_WEB_ENABLED', false),
-        'web_secret' => env('SLACK_WEB_SECRET'),
         'api_url' => env('SLACK_API_URL', 'https://slack.com/api'),
         'user_token' => env('SLACK_USER_TOKEN'),
         'signing_secret' => env('SLACK_SIGNING_SECRET'),

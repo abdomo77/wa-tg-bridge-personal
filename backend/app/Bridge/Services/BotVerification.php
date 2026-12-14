@@ -218,10 +218,6 @@ class BotVerification
 
     public function compatibilityError(ProviderException $e): string
     {
-        if (str_starts_with($e->errorCode, 'slack_web_')) {
-            return $e->errorCode;
-        }
-
         return match ($e->errorCode) {
             'forbidden' => 'bot_to_bot_disabled',
             'chat_not_found' => 'bot_not_found_or_b2b_disabled',
