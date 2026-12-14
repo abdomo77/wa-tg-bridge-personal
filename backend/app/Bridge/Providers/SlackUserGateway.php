@@ -7,6 +7,9 @@ use App\Bridge\Messages\SlackFormatter;
 use App\Bridge\Support\DownloadedFile;
 use App\Bridge\Support\ProviderException;
 use App\Bridge\Support\SlackIds;
+use App\Enums\BotStatus;
+use App\Models\SystemSetting;
+use App\Models\TelegramBot;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
@@ -75,6 +78,7 @@ class SlackUserGateway implements TelegramGateway
             'channel' => $channel,
             'text' => $this->mentionedText($member, $text),
             'unfurl_links' => false,
+            ...$this->threadParams($channel),
         ]);
 
         return $this->message($chatId, (string) $res['ts']);
@@ -84,6 +88,7 @@ class SlackUserGateway implements TelegramGateway
     {
         $member = $this->memberId($chatId);
         $channel = $this->dmChannel($member);
+        $thread = $this->threadParams($channel);
         $name = $file->filename ?: $this->defaultFilename($kind, $file->mime);
         $size = filesize($file->absolutePath()) ?: (int) $file->size;
 
@@ -100,6 +105,7 @@ class SlackUserGateway implements TelegramGateway
         $this->api('files.completeUploadExternal', [
             'files' => json_encode([['id' => $ticket['file_id'], 'title' => $name]]),
             'channel_id' => $channel,
+            ...$thread,
             'initial_comment' => $this->mentionedText($member, $caption ?? ''),
         ], form: true);
 
@@ -216,6 +222,50 @@ class SlackUserGateway implements TelegramGateway
     public function ownsDm(string $member, string $channel): bool
     {
         return $this->dmChannel($member) === $channel;
+    }
+
+    private function threadKey(string $channel): string
+    {
+        return 'slack.chat.'.$this->selfId().'.'.$channel;
+    }
+
+    /** Only an explicit mention by the linked human in the destination DM selects a chat. */
+    public function selectChat(string $channel, string $thread, string $text, string $ts): void
+    {
+        if ($channel === ($this->config['pinned_thread_channel_id'] ?? null)
+            || ! preg_match('/^\d{9,11}\.\d{6}$/D', $thread)
+            || ! preg_match('/^\d{9,11}\.\d{6}$/D', $ts)
+            || ! preg_match('/^\s*<@([UW][A-Z0-9]{6,11})>/', $text, $match)) {
+            return;
+        }
+
+        $member = $match[1];
+        if (! TelegramBot::query()->inSpace('slack')->where('telegram_id', SlackIds::memberToInt($member))
+            ->where('status', BotStatus::Verified)->exists() || $this->dmChannel($member) !== $channel) {
+            return;
+        }
+
+        $key = $this->threadKey($channel);
+        Cache::lock($key, 10)->block(5, function () use ($key, $thread, $ts) {
+            $previous = SystemSetting::query()->where('key', $key)->first()?->value;
+            if (($previous['selected_at'] ?? 0) < SlackIds::tsToInt($ts)) {
+                SystemSetting::put($key, ['thread' => $thread, 'selected_at' => SlackIds::tsToInt($ts)]);
+            }
+        });
+    }
+
+    private function threadParams(string $channel): array
+    {
+        if ($channel === ($this->config['pinned_thread_channel_id'] ?? null)) {
+            $thread = trim((string) ($this->config['pinned_thread_ts'] ?? ''));
+            if (! preg_match('/^\d{9,11}\.\d{6}$/D', $thread)) {
+                throw new ProviderException('slack', 'Invalid Slack thread timestamp', 'invalid_thread');
+            }
+        } else {
+            $thread = SystemSetting::get($this->threadKey($channel))['thread'] ?? null;
+        }
+
+        return $thread ? ['thread_ts' => $thread] : [];
     }
 
     private function mentionedText(string $member, string $text): string

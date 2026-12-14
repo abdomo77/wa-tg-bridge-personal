@@ -116,6 +116,7 @@ class SlackDriverTest extends TestCase
 
     public function test_full_onboarding_test_and_activation_in_slack_mode(): void
     {
+        config(['bridge.slack.pinned_thread_channel_id' => 'DU0TESTBOTS', 'bridge.slack.pinned_thread_ts' => '1765000000.000001']);
         $user = $this->verifiedUser();
         $this->actingAs($user);
         $botId = $this->postJson('/api/telegram/bots', ['username' => 'HelperBot'])->assertCreated()->json('bot.id');
@@ -123,6 +124,7 @@ class SlackDriverTest extends TestCase
         $this->postJson("/api/telegram/bots/{$botId}/test")->assertOk();
         $this->assertSame(['DU0TESTBOTS', '<@U0TESTBOTS> Hi'], [$this->slackCalls('chat.postMessage')[0]['channel'], $this->slackCalls('chat.postMessage')[0]['text']]);
 
+        $this->assertSame('1765000000.000001', $this->slackCalls('chat.postMessage')[0]['thread_ts']);
         $this->postSlackEvent($this->slackBotMessage('Hello! How can I help?'))->assertOk();
         $this->assertNotNull(TelegramBot::query()->find($botId)->test_passed_at);
         $this->assertSame([], $this->whatsappSends()); // the test reply is not forwarded to WhatsApp
@@ -151,6 +153,23 @@ class SlackDriverTest extends TestCase
         $this->postWhatsApp([$this->waMessage('201000000001', '<@U0TESTBOTS> Hi <@U0OTHER>')])->assertOk();
 
         $this->assertSame('<@U0TESTBOTS> Hi &lt;@U0OTHER&gt;', $this->slackCalls('chat.postMessage')[0]['text']);
+    }
+
+    public function test_manual_mention_selects_a_persistent_chat_and_bot_replies_cannot_move_it(): void
+    {
+        $this->bridgedUser('Alice', '201000000001', $this->helperbot, 'helperbot');
+        $manual = ['type' => 'message', 'channel' => 'DU0TESTBOTS', 'channel_type' => 'im', 'user' => self::SLACK_SELF,
+            'text' => '<@U0TESTBOTS> hello', 'ts' => $this->nextSlackTs(), 'thread_ts' => '1765000000.000005'];
+        $this->postSlackEvent($manual)->assertOk();
+        $this->postWhatsApp([$this->waMessage('201000000001', 'one')])->assertOk();
+        $this->postSlackEvent($this->slackBotMessage('reply', ['thread_ts' => '1765000000.000008']))->assertOk();
+        $this->postSlackEvent(array_merge($manual, ['app_id' => 'A123', 'ts' => $this->nextSlackTs(), 'thread_ts' => '1765000000.000009']))->assertOk();
+        cache()->forget('system_settings');
+        $this->postWhatsApp([$this->waMessage('201000000001', 'two')])->assertOk();
+
+        $posts = $this->slackCalls('chat.postMessage');
+        $this->assertSame(['1765000000.000005', '1765000000.000005'], array_column($posts, 'thread_ts'));
+        $this->assertSame(['<@U0TESTBOTS> one', '<@U0TESTBOTS> two'], array_column($posts, 'text'));
     }
 
     public function test_follow_ups_stay_in_the_dm_after_a_threaded_agent_reply(): void
@@ -317,12 +336,13 @@ class SlackDriverTest extends TestCase
 
         $this->assertNotEmpty($this->slackCalls('files.getUploadURLExternal'));
         $done = $this->slackCalls('files.completeUploadExternal')[0];
-        $this->assertArrayNotHasKey('thread_ts', $done);
+        $this->assertSame('1765000000.000001', $done['thread_ts']);
         $this->assertSame(['DU0TESTBOTS', '<@U0TESTBOTS> look', 'F0UPLOAD1'], [$done['channel_id'], $done['initial_comment'], json_decode($done['files'], true)[0]['id']]);
     }
 
-    public function test_captionless_upload_mentions_the_bot_without_a_thread(): void
+    public function test_a_pin_for_another_dm_is_not_used_for_captionless_uploads(): void
     {
+        config(['bridge.slack.pinned_thread_channel_id' => 'DOTHER', 'bridge.slack.pinned_thread_ts' => '1765000000.000001']);
         $this->bridgedUser('Alice', '201000000001', $this->helperbot, 'helperbot');
         $this->postWhatsApp([$this->waMessage('201000000001', '', null, ['type' => 'image', 'image' => ['id' => 'MEDIA1', 'mime_type' => 'image/jpeg']])])->assertOk();
 

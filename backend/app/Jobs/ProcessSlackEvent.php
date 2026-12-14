@@ -82,6 +82,10 @@ class ProcessSlackEvent implements ShouldBeEncrypted, ShouldQueue
 
         $sender = $msg['user'] ?? (isset($msg['bot_id']) ? $gateway->botUserId((string) $msg['bot_id']) : null);
         if (! $sender || $sender === $gateway->selfId()) {
+            if ($sender && $subtype === null && ! isset($msg['bot_id']) && ! isset($msg['app_id']) && ! empty($msg['thread_ts'])) {
+                $gateway->selectChat($channel, (string) $msg['thread_ts'], (string) ($msg['text'] ?? ''), $ts);
+            }
+
             return 'self';
         }
         $info = $gateway->userInfo($sender);
