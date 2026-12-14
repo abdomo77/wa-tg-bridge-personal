@@ -9,7 +9,8 @@
     header {
         X-Content-Type-Options nosniff
         X-Frame-Options DENY
-        Referrer-Policy no-referrer
+        # Sanctum uses Referer on same-origin GET requests when browsers omit Origin.
+        Referrer-Policy same-origin
     }
     php_fastcgi 127.0.0.1:9000
     file_server
