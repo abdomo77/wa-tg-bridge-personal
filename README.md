@@ -37,7 +37,7 @@ bash <(curl -fsSL https://raw.githubusercontent.com/abdomo77/wa-tg-bridge-person
 
 ### ربط Slack بحسابك
 
-الجسر بيبعت كل رسالة وملف من واتساب في المحادثة الخاصة (DM) مباشرة. لو البوت رد في ثريد، الرد بيوصل لواتساب والرسالة اللي بعدها بتفضل في الـDM الرئيسي.
+بعد ربط البوت وقبل الاختبار، افتح الشات المطلوب في Slack وابدأ رد جوه الشات بمنشن حقيقي للبوت من حسابك المرتبط. الجسر بيحفظ الشات وبيعمل منشن للبوت في كل رسالة وملف. لتغيير الشات كرّر الخطوة في الشات الجديد. من غير اختيار، الإرسال بيكون في الـDM الرئيسي. لتثبيت شات له الأولوية، اضبط `SLACK_THREAD_PIN_CHANNEL_ID` على معرّف الـDM و`SLACK_THREAD_PIN_TS` على توقيت الرسالة الأصلية بصيغة `1234567890.123456` وأعد تشغيل الخدمات.
 
 محتاج رابط HTTPS عام لاستقبال الردود. لو اخترت **Slack only** مش محتاج أي حساب تيليجرام.
 
@@ -45,7 +45,7 @@ bash <(curl -fsSL https://raw.githubusercontent.com/abdomo77/wa-tg-bridge-person
 2. راجع الصلاحيات وثبّت التطبيق من حسابك أنت. التطبيق يقدر يقرأ رسائل خاصة ويرسل رسائل وملفات باسمك. استخدم تطبيق خاص بالنسخة دي وما تشاركش مفاتيحه.
 3. من **OAuth & Permissions** انسخ **User OAuth Token** اللي بيبدأ بـ `xoxp-`، ومن **Basic Information** انسخ **Signing Secret**. أدخلهم في لوحة الجسر واضغط **ربط Slack**. اتأكد إن الاسم ومساحة العمل صح. بيانات الربط بتتحفظ مشفّرة في قاعدة بيانات النسخة.
 4. في إعدادات تطبيق Slack فعّل **Event Subscriptions**. انسخ رابط الاستقبال من الجسر إلى **Request URL** وانتظر **Verified**. تحت **Subscribe to events on behalf of users** ضيف `message.im` واحفظ. لو اتطلب منك أعد تثبيت التطبيق بنفس الحساب.
-5. في الجسر اختار **أكمل الإعداد** واكتب اسم البوت أو معرّف العضو، واختبره وفعّل التحويل. الاختبار بيبعت `Hi` من حسابك. ردود البوت في المحادثة الخاصة دي ممكن توصل واتساب حتى لو بدأت الكلام من Slack.
+5. في الجسر اختار **أكمل الإعداد** واكتب اسم البوت أو معرّف العضو، واختبره وفعّل التحويل. الاختبار بيبعت `@bot Hi` من حسابك. ردود البوت في المحادثة الخاصة دي ممكن توصل واتساب حتى لو بدأت الكلام من Slack.
 6. لتغيير مسار شغّال اختار الوجهة الجديدة واضغط **تغيير الوجهة** ثم اختبر وفعّل. لفصل حسابك اضغط **فصل Slack** وألغِ صلاحيات التطبيق من Slack. لو بدأت بـ Slack بس، تقدر تضيف تيليجرام لاحقًا بأمر `bash start.sh --telegram` من مجلد المشروع.
 
 ### على جهازك بدل السيرفر
@@ -97,7 +97,7 @@ bash <(curl -fsSL https://raw.githubusercontent.com/abdomo77/wa-tg-bridge-person
 
 ### Connect your own Slack account
 
-The bridge posts every WhatsApp message and file directly in the Slack DM. If the bot replies in a thread, its reply still reaches WhatsApp and your next message stays at the top level of the DM.
+After linking the bot and before testing, open the desired Slack chat and start a threaded reply with an actual @mention of that bot from the linked account. The bridge remembers that chat and mentions the bot on every message and file. Repeat in another chat to switch. Without a selection, messages go to the top level of the DM. To override the selection, set `SLACK_THREAD_PIN_CHANNEL_ID` to the DM ID and `SLACK_THREAD_PIN_TS` to the root message timestamp (e.g. `1234567890.123456`) and restart the services.
 
 Slack replies require a public HTTPS endpoint. **Slack only** skips Telegram credentials entirely.
 
@@ -105,7 +105,7 @@ Slack replies require a public HTTPS endpoint. **Slack only** skips Telegram cre
 2. Review the permissions and install as yourself. The app can read direct messages and send messages and files as you. Use a dedicated app for this installation and keep its credentials private.
 3. Copy the **User OAuth Token** starting with `xoxp-` from **OAuth & Permissions** and the **Signing Secret** from **Basic Information**. Enter them in the dashboard and click **Connect Slack**. Check the displayed member and workspace. Credentials are encrypted in your installation’s database.
 4. In Slack enable **Event Subscriptions**. Paste the dashboard’s webhook URL into **Request URL** and wait for **Verified**. Add `message.im` under **Subscribe to events on behalf of users**, save, and reinstall as yourself if prompted.
-5. Choose **Finish setup**, enter the bot name or member ID, test and activate. The test sends `Hi` from your Slack account. Replies from the selected bot in this DM can reach WhatsApp even if you started the conversation in Slack.
+5. Choose **Finish setup**, enter the bot name or member ID, test and activate. The test sends `@bot Hi` from your Slack account. Replies from the selected bot in this DM can reach WhatsApp even if you started the conversation in Slack.
 6. To switch an existing route, select the new account tab, choose **Change destination**, then test and activate. To disconnect, choose **Unlink Slack** and revoke access in Slack. If you started with Slack only, run `bash start.sh --telegram` in the project directory to add Telegram later.
 
 ### Run on your computer instead

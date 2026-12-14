@@ -7,6 +7,9 @@ use App\Bridge\Messages\SlackFormatter;
 use App\Bridge\Support\DownloadedFile;
 use App\Bridge\Support\ProviderException;
 use App\Bridge\Support\SlackIds;
+use App\Enums\BotStatus;
+use App\Models\SystemSetting;
+use App\Models\TelegramBot;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
@@ -69,11 +72,13 @@ class SlackUserGateway implements TelegramGateway
 
     public function sendMessage(int|string $chatId, string $text, ?int $replyTo = null): array
     {
-        $channel = $this->dmChannel($chatId);
+        $member = $this->memberId($chatId);
+        $channel = $this->dmChannel($member);
         $res = $this->api('chat.postMessage', [
             'channel' => $channel,
-            'text' => mb_substr($this->formatter->toSlack($text), 0, 39000),
+            'text' => $this->mentionedText($member, $text),
             'unfurl_links' => false,
+            ...$this->threadParams($channel),
         ]);
 
         return $this->message($chatId, (string) $res['ts']);
@@ -81,7 +86,9 @@ class SlackUserGateway implements TelegramGateway
 
     public function sendMedia(int|string $chatId, string $kind, DownloadedFile $file, ?string $caption = null, ?int $replyTo = null): array
     {
-        $channel = $this->dmChannel($chatId);
+        $member = $this->memberId($chatId);
+        $channel = $this->dmChannel($member);
+        $thread = $this->threadParams($channel);
         $name = $file->filename ?: $this->defaultFilename($kind, $file->mime);
         $size = filesize($file->absolutePath()) ?: (int) $file->size;
 
@@ -95,11 +102,12 @@ class SlackUserGateway implements TelegramGateway
         if ($up->failed()) {
             throw new ProviderException('slack', 'Slack upload failed', $up->status() >= 500 ? 'provider_unavailable' : 'slack_error', $up->status() >= 500, 30, $up->status());
         }
-        $this->api('files.completeUploadExternal', array_filter([
+        $this->api('files.completeUploadExternal', [
             'files' => json_encode([['id' => $ticket['file_id'], 'title' => $name]]),
             'channel_id' => $channel,
-            'initial_comment' => $caption !== null && $caption !== '' ? $this->formatter->toSlack($caption) : null,
-        ], fn ($v) => $v !== null), form: true);
+            ...$thread,
+            'initial_comment' => $this->mentionedText($member, $caption ?? ''),
+        ], form: true);
 
         // The share's message ts is not returned synchronously; a time-based id keeps mappings unique.
         return $this->message($chatId, sprintf('%.6f', microtime(true)));
@@ -213,15 +221,73 @@ class SlackUserGateway implements TelegramGateway
 
     public function ownsDm(string $member, string $channel): bool
     {
-        return $this->dmChannel(SlackIds::memberToInt($member)) === $channel;
+        return $this->dmChannel($member) === $channel;
     }
 
-    private function dmChannel(int|string $chatId): string
+    private function threadKey(string $channel): string
     {
-        $member = is_int($chatId) || ctype_digit((string) $chatId)
+        return 'slack.chat.'.$this->selfId().'.'.$channel;
+    }
+
+    /** Only an explicit mention by the linked human in the destination DM selects a chat. */
+    public function selectChat(string $channel, string $thread, string $text, string $ts): void
+    {
+        if ($channel === ($this->config['pinned_thread_channel_id'] ?? null)
+            || ! preg_match('/^\d{9,11}\.\d{6}$/D', $thread)
+            || ! preg_match('/^\d{9,11}\.\d{6}$/D', $ts)
+            || ! preg_match('/^\s*<@([UW][A-Z0-9]{6,11})>/', $text, $match)) {
+            return;
+        }
+
+        $member = $match[1];
+        if (! TelegramBot::query()->inSpace('slack')->where('telegram_id', SlackIds::memberToInt($member))
+            ->where('status', BotStatus::Verified)->exists() || $this->dmChannel($member) !== $channel) {
+            return;
+        }
+
+        $key = $this->threadKey($channel);
+        Cache::lock($key, 10)->block(5, function () use ($key, $thread, $ts) {
+            $previous = SystemSetting::query()->where('key', $key)->first()?->value;
+            if (($previous['selected_at'] ?? 0) < SlackIds::tsToInt($ts)) {
+                SystemSetting::put($key, ['thread' => $thread, 'selected_at' => SlackIds::tsToInt($ts)]);
+            }
+        });
+    }
+
+    private function threadParams(string $channel): array
+    {
+        if ($channel === ($this->config['pinned_thread_channel_id'] ?? null)) {
+            $thread = trim((string) ($this->config['pinned_thread_ts'] ?? ''));
+            if (! preg_match('/^\d{9,11}\.\d{6}$/D', $thread)) {
+                throw new ProviderException('slack', 'Invalid Slack thread timestamp', 'invalid_thread');
+            }
+        } else {
+            $thread = SystemSetting::get($this->threadKey($channel))['thread'] ?? null;
+        }
+
+        return $thread ? ['thread_ts' => $thread] : [];
+    }
+
+    private function mentionedText(string $member, string $text): string
+    {
+        $mention = "<@{$member}>";
+        $text = ltrim($text);
+        if (str_starts_with($text, $mention)) {
+            $text = ltrim(substr($text, strlen($mention)));
+        }
+
+        return $text === '' ? $mention : mb_substr($mention.' '.$this->formatter->toSlack($text), 0, 39000);
+    }
+
+    private function memberId(int|string $chatId): string
+    {
+        return is_int($chatId) || ctype_digit((string) $chatId)
             ? SlackIds::intToMember((int) $chatId)
             : ($this->findUser((string) $chatId)['id'] ?? throw new ProviderException('slack', 'Slack member not found', 'chat_not_found'));
+    }
 
+    private function dmChannel(string $member): string
+    {
         return Cache::remember('slack:dm:'.($this->config['team_id'] ?? '').':'.$this->selfId().":{$member}", now()->addDay(),
             fn () => (string) $this->api('conversations.open', ['users' => $member, 'return_im' => true])['channel']['id']);
     }
