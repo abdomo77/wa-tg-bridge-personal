@@ -1,0 +1,285 @@
+<?php
+
+namespace Tests\Feature\Bridge;
+
+use App\Bridge\Routing\MessageRouter;
+use App\Bridge\Support\SlackIds;
+use App\Enums\BotStatus;
+use App\Jobs\FlushSlackMessage;
+use App\Models\TelegramBot;
+use App\Models\User;
+use App\Models\WhatsappIdentity;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Bus;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Process;
+use Tests\Support\FakeProviders;
+use Tests\TestCase;
+
+/**
+ * TELEGRAM_DRIVER=slack: a Slack member (user token) talks to a Slack bot / AI agent in a DM, and the agent's
+ * replies come back through the Events API. Slack is MOCKED at HTTP level here; live delivery needs a real
+ * workspace, token and Event Subscriptions and is not covered by these tests.
+ */
+class SlackDriverTest extends TestCase
+{
+    use FakeProviders, RefreshDatabase;
+
+    private int $helperbot;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->setUpFakeProviders();
+        $this->useSlackDriver();
+        $this->helperbot = SlackIds::memberToInt('U0TESTBOTS');
+    }
+
+    private function verifiedUser(): User
+    {
+        $user = User::factory()->create(['transfer_consent_at' => now()]);
+        WhatsappIdentity::query()->create(['user_id' => $user->id, 'phone_e164' => '+201000000009', 'wa_id' => '201000000009', 'verified_at' => now(), 'last_inbound_at' => now()]);
+
+        return $user;
+    }
+
+    public function test_slack_ids_map_to_integers_and_back(): void
+    {
+        foreach (['U0TESTBOTS', 'U07ABCDE12', 'W0123456789', 'USLACKBOT'] as $id) {
+            $this->assertSame($id, SlackIds::intToMember(SlackIds::memberToInt($id)));
+        }
+        $this->assertSame('1765000000.000123', SlackIds::intToTs(SlackIds::tsToInt('1765000000.000123')));
+        $this->assertSame(1765000000000123, SlackIds::tsToInt('1765000000.000123'));
+    }
+
+    public function test_a_slack_bot_is_linked_by_name_or_member_id_but_people_are_rejected(): void
+    {
+        $user = $this->verifiedUser();
+        $this->actingAs($user)->postJson('/api/telegram/bots', ['username' => 'HelperBot'])->assertCreated();
+
+        $bot = TelegramBot::query()->where('user_id', $user->id)->latest('id')->first();
+        $this->assertSame([BotStatus::Verified, $this->helperbot, 'slack', 'helperbot'], [$bot->status, $bot->telegram_id, $bot->verification_method, $bot->username]);
+        $this->assertSame([], $this->slackCalls('chat.postMessage')); // nothing is sent just to link it
+        $this->assertSame(['slack'], $this->getJson('/api/bridge')->json('destinations'));
+        $this->assertSame('slack', $bot->platform);
+
+        $this->postJson('/api/telegram/bots', ['username' => 'U0TESTBOTS'])->assertCreated();
+        $this->postJson('/api/telegram/bots', ['username' => 'alicemo772001'])->assertStatus(422)->assertJsonValidationErrors('username');
+        $this->postJson('/api/telegram/bots', ['username' => 'nobody-here'])->assertStatus(422)->assertJsonValidationErrors('username');
+    }
+
+    public function test_full_onboarding_test_and_activation_in_slack_mode(): void
+    {
+        $user = $this->verifiedUser();
+        $this->actingAs($user);
+        $botId = $this->postJson('/api/telegram/bots', ['username' => 'HelperBot'])->assertCreated()->json('bot.id');
+
+        $this->postJson("/api/telegram/bots/{$botId}/test")->assertOk();
+        $this->assertSame(['DU0TESTBOTS', 'Hi'], [$this->slackCalls('chat.postMessage')[0]['channel'], $this->slackCalls('chat.postMessage')[0]['text']]);
+
+        $this->postSlackEvent($this->slackBotMessage('Hello! How can I help?'))->assertOk();
+        $this->assertNotNull(TelegramBot::query()->find($botId)->test_passed_at);
+        $this->assertSame([], $this->whatsappSends()); // the test reply is not forwarded to WhatsApp
+
+        $this->postJson('/api/bridge/activate', ['telegram_bot_id' => $botId, 'consent' => true])->assertSuccessful();
+        $this->assertSame('done', $this->getJson('/api/bridge')->json('step'));
+    }
+
+    public function test_round_trip_whatsapp_to_slack_agent_and_back(): void
+    {
+        $this->bridgedUser('Alice', '201000000001', $this->helperbot, 'helperbot');
+        $this->postWhatsApp([$this->waMessage('201000000001', 'is 2 < 3 & *why*?', 'wamid.Q1')])->assertOk();
+
+        $post = $this->slackCalls('chat.postMessage')[0];
+        $this->assertSame(['DU0TESTBOTS', 'is 2 &lt; 3 &amp; *why*?'], [$post['channel'], $post['text']]);
+        $this->assertArrayNotHasKey('thread_ts', $post);
+
+        $this->postSlackEvent($this->slackBotMessage('Yes *because* see <https://example.com|the docs> &amp; ask <@U0HUMAN01>'))->assertOk();
+        $wa = $this->whatsappSends()[0];
+        $this->assertSame(['201000000001', 'Yes *because* see the docs (https://example.com) & ask @alicemo772001'], [$wa['to'], $wa['text']['body']]);
+    }
+
+    public function test_the_conversation_continues_in_the_thread_the_agent_answered_in(): void
+    {
+        $this->bridgedUser('Alice', '201000000001', $this->helperbot, 'helperbot');
+        $this->postWhatsApp([$this->waMessage('201000000001', 'first')])->assertOk();
+        $parent = '1765000000.000001';
+
+        $this->postSlackEvent($this->slackBotMessage('answer in a thread', ['thread_ts' => $parent]))->assertOk();
+        $this->postWhatsApp([$this->waMessage('201000000001', 'follow-up')])->assertOk();
+
+        $this->assertSame([$parent, 'follow-up'], [$this->slackCalls('chat.postMessage')[1]['thread_ts'], $this->slackCalls('chat.postMessage')[1]['text']]);
+    }
+
+    public function test_own_messages_people_and_other_channels_are_never_forwarded(): void
+    {
+        $this->bridgedUser('Alice', '201000000001', $this->helperbot, 'helperbot');
+        $this->postSlackEvent(['type' => 'message', 'channel' => 'DU0TESTBOTS', 'channel_type' => 'im', 'user' => self::SLACK_SELF, 'text' => 'echo of our own message', 'ts' => $this->nextSlackTs()])->assertOk();
+        $this->postSlackEvent(['type' => 'message', 'channel' => 'DU0HUMAN01', 'channel_type' => 'im', 'user' => 'U0HUMAN01', 'text' => 'hi from a person', 'ts' => $this->nextSlackTs()])->assertOk();
+        $this->postSlackEvent($this->slackBotMessage('in a channel', ['channel' => 'C0GENERAL', 'channel_type' => 'channel']))->assertOk();
+        $this->postSlackEvent($this->slackBotMessage('', ['subtype' => 'message_deleted']))->assertOk();
+
+        $this->assertSame([], $this->whatsappSends());
+    }
+
+    public function test_bot_messages_without_a_user_field_are_resolved_through_bots_info(): void
+    {
+        $this->bridgedUser('Alice', '201000000001', $this->helperbot, 'helperbot');
+        $event = $this->slackBotMessage('legacy bot message', ['subtype' => 'bot_message']);
+        unset($event['user']);
+        $this->postSlackEvent($event)->assertOk();
+
+        $this->assertSame('legacy bot message', $this->whatsappSends()[0]['text']['body']);
+    }
+
+    public function test_a_streamed_reply_is_forwarded_once_with_its_final_text(): void
+    {
+        $this->bridgedUser('Alice', '201000000001', $this->helperbot, 'helperbot');
+        Bus::fake([FlushSlackMessage::class]);
+
+        $first = $this->slackBotMessage('Thinking…');
+        $this->postSlackEvent($first)->assertOk();
+        $this->postSlackEvent(['type' => 'message', 'subtype' => 'message_changed', 'channel' => 'DU0TESTBOTS', 'channel_type' => 'im',
+            'message' => array_merge($first, ['text' => 'The final answer.']), 'ts' => $this->nextSlackTs()])->assertOk();
+
+        $jobs = Bus::dispatched(FlushSlackMessage::class);
+        $this->assertCount(2, $jobs);
+        $jobs->each(fn (FlushSlackMessage $job) => $job->handle(app(MessageRouter::class)));
+
+        $sends = $this->whatsappSends();
+        $this->assertCount(1, $sends);
+        $this->assertSame('The final answer.', $sends[0]['text']['body']);
+
+        // An edit after the reply was forwarded can't change WhatsApp: it is ignored.
+        $this->postSlackEvent(['type' => 'message', 'subtype' => 'message_changed', 'channel' => 'DU0TESTBOTS', 'channel_type' => 'im',
+            'message' => array_merge($first, ['text' => 'edited later']), 'ts' => $this->nextSlackTs()])->assertOk();
+        $this->assertCount(2, Bus::dispatched(FlushSlackMessage::class));
+    }
+
+    public function test_an_edit_processed_before_its_original_still_wins(): void
+    {
+        $this->bridgedUser('Alice', '201000000001', $this->helperbot, 'helperbot');
+        Bus::fake([FlushSlackMessage::class]);
+
+        $first = $this->slackBotMessage('Thinking…');
+        $edited = array_merge($first, ['text' => 'The final answer.', 'edited' => ['user' => 'U0TESTBOTS', 'ts' => $this->nextSlackTs()]]);
+        $this->postSlackEvent(['type' => 'message', 'subtype' => 'message_changed', 'channel' => 'DU0TESTBOTS', 'channel_type' => 'im',
+            'message' => $edited, 'previous_message' => $first, 'ts' => $this->nextSlackTs()])->assertOk();
+        $this->postSlackEvent($first)->assertOk(); // the original arrives late
+
+        $this->assertCount(1, Bus::dispatched(FlushSlackMessage::class)); // the late original was not stashed
+        Bus::dispatched(FlushSlackMessage::class)->each(fn (FlushSlackMessage $job) => $job->handle(app(MessageRouter::class)));
+        $this->assertSame(['The final answer.'], array_map(fn ($m) => $m['text']['body'], $this->whatsappSends()));
+    }
+
+    public function test_edits_that_do_not_change_content_or_touch_old_messages_are_ignored(): void
+    {
+        $this->bridgedUser('Alice', '201000000001', $this->helperbot, 'helperbot');
+        Bus::fake([FlushSlackMessage::class]);
+
+        $msg = $this->slackBotMessage('same text');
+        $this->postSlackEvent(['type' => 'message', 'subtype' => 'message_changed', 'channel' => 'DU0TESTBOTS', 'channel_type' => 'im',
+            'message' => $msg + ['reply_count' => 1], 'previous_message' => $msg, 'ts' => $this->nextSlackTs()])->assertOk();
+        $old = array_merge($msg, ['ts' => sprintf('%d.000001', now()->subHour()->timestamp), 'text' => 'edited an hour later']);
+        $this->postSlackEvent(['type' => 'message', 'subtype' => 'message_changed', 'channel' => 'DU0TESTBOTS', 'channel_type' => 'im',
+            'message' => $old, 'ts' => $this->nextSlackTs()])->assertOk();
+
+        $this->assertCount(0, Bus::dispatched(FlushSlackMessage::class));
+    }
+
+    public function test_an_empty_streaming_placeholder_is_not_forwarded(): void
+    {
+        $this->bridgedUser('Alice', '201000000001', $this->helperbot, 'helperbot');
+        $this->postSlackEvent($this->slackBotMessage(''))->assertOk();
+        $this->assertSame([], $this->whatsappSends());
+    }
+
+    public function test_block_kit_only_replies_use_the_block_text(): void
+    {
+        $this->bridgedUser('Alice', '201000000001', $this->helperbot, 'helperbot');
+        $this->postSlackEvent($this->slackBotMessage('', ['blocks' => [
+            ['type' => 'rich_text', 'elements' => [['type' => 'rich_text_section', 'elements' => [
+                ['type' => 'text', 'text' => 'Bold', 'style' => ['bold' => true]], ['type' => 'text', 'text' => ' and plain'],
+            ]]]],
+        ]]))->assertOk();
+
+        $this->assertSame('*Bold* and plain', $this->whatsappSends()[0]['text']['body']);
+    }
+
+    public function test_an_ogg_vorbis_voice_from_slack_is_converted_to_an_opus_voice_note(): void
+    {
+        $this->bridgedUser('Alice', '201000000001', $this->helperbot, 'helperbot');
+        Process::fake(function ($process) {
+            $cmd = $process->command;
+            file_put_contents(end($cmd), "OggS\0\2OpusHead\1converted"); // what ffmpeg writes
+
+            return Process::result();
+        });
+        $this->postSlackEvent($this->slackBotMessage('Voice test', ['subtype' => 'file_share', 'files' => [
+            ['id' => 'F0VOICE1', 'name' => 'reply.ogg', 'mimetype' => 'audio/ogg', 'size' => 14],
+        ]]))->assertOk();
+
+        Process::assertRan(fn ($process) => in_array('libopus', $process->command, true));
+        $sends = $this->whatsappSends();
+        $this->assertSame('audio', $sends[0]['type']);
+        $this->assertSame('Voice test', $sends[1]['text']['body']); // a voice note can't carry a caption
+        $upload = collect(Http::recorded())->map(fn ($p) => $p[0])->first(fn ($r) => str_ends_with($r->url(), '/media'));
+        $this->assertStringContainsString('OpusHead', $upload->body());
+    }
+
+    public function test_audio_that_cannot_be_converted_still_arrives_as_a_file(): void
+    {
+        $this->bridgedUser('Alice', '201000000001', $this->helperbot, 'helperbot');
+        Process::fake(fn () => Process::result(errorOutput: 'ffmpeg: not found', exitCode: 127));
+        $this->postSlackEvent($this->slackBotMessage('Voice test', ['subtype' => 'file_share', 'files' => [
+            ['id' => 'F0VOICE1', 'name' => 'reply.ogg', 'mimetype' => 'audio/ogg', 'size' => 14],
+        ]]))->assertOk();
+
+        $sends = $this->whatsappSends();
+        $this->assertCount(1, $sends);
+        $this->assertSame(['document', 'Voice test', 'reply.ogg'], [$sends[0]['type'], $sends[0]['document']['caption'], $sends[0]['document']['filename']]);
+    }
+
+    public function test_an_ogg_opus_voice_note_from_slack_reaches_whatsapp_as_audio(): void
+    {
+        $this->bridgedUser('Alice', '201000000001', $this->helperbot, 'helperbot');
+        $this->providerOverrides['slack'] = fn ($r) => str_contains($r->url(), 'files.slack.test/download')
+            ? Http::response("OggS\0\2OpusHead\1", 200, ['Content-Type' => 'audio/ogg']) : null;
+        $this->postSlackEvent($this->slackBotMessage('', ['subtype' => 'file_share', 'files' => [
+            ['id' => 'F0VOICE2', 'name' => 'voice.ogg', 'mimetype' => 'audio/ogg', 'size' => 18],
+        ]]))->assertOk();
+
+        $this->assertSame('audio', $this->whatsappSends()[0]['type']);
+    }
+
+    public function test_media_from_whatsapp_is_uploaded_to_the_slack_dm(): void
+    {
+        $this->bridgedUser('Alice', '201000000001', $this->helperbot, 'helperbot');
+        $this->postWhatsApp([$this->waMessage('201000000001', '', null, ['type' => 'image', 'image' => ['id' => 'MEDIA1', 'mime_type' => 'image/jpeg', 'caption' => 'look']])])->assertOk();
+
+        $this->assertNotEmpty($this->slackCalls('files.getUploadURLExternal'));
+        $done = $this->slackCalls('files.completeUploadExternal')[0];
+        $this->assertSame(['DU0TESTBOTS', 'look', 'F0UPLOAD1'], [$done['channel_id'], $done['initial_comment'], json_decode($done['files'], true)[0]['id']]);
+    }
+
+    public function test_webhook_signature_replay_and_driver_are_enforced(): void
+    {
+        $this->bridgedUser('Alice', '201000000001', $this->helperbot, 'helperbot');
+        $this->postSlackEvent($this->slackBotMessage('x'), signature: 'v0=bad')->assertStatus(401);
+        $this->postSlackEvent($this->slackBotMessage('x'), timestamp: time() - 600)->assertStatus(401);
+        config(['bridge.destinations' => ['telegram']]); // Slack not offered on this bridge
+        $this->postSlackEvent($this->slackBotMessage('x'))->assertStatus(401);
+        $this->assertSame([], $this->whatsappSends());
+    }
+
+    public function test_url_verification_and_duplicate_deliveries(): void
+    {
+        $this->postSlackEvent([], payload: ['type' => 'url_verification', 'challenge' => 'abc123'])->assertOk()->assertJson(['challenge' => 'abc123']);
+
+        $this->bridgedUser('Alice', '201000000001', $this->helperbot, 'helperbot');
+        $event = $this->slackBotMessage('only once');
+        $this->postSlackEvent($event, 'Ev0SAME')->assertOk();
+        $this->postSlackEvent($event, 'Ev0SAME')->assertOk(); // Slack retry
+        $this->assertCount(1, $this->whatsappSends());
+    }
+}

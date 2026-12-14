@@ -1,0 +1,15 @@
+.env
+.claude/
+baileys-service/node_modules/
+baileys-service/data/
+baileys-service/.env
+.env.*
+!.env.example
+*.sqlite*
+*.db
+*.pem
+*.key
+*.log
+*.session
+*.zip
+.DS_Store

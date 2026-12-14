@@ -1,0 +1,87 @@
+@import 'tailwindcss';
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+    --font-sans: 'Inter', 'IBM Plex Sans Arabic', ui-sans-serif, system-ui, sans-serif;
+    --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+    --color-wa: #25d366;
+    --color-wa-deep: #128c7e;
+    --color-tg: #229ed9;
+    --color-tg-deep: #1b7fb0;
+}
+
+:root {
+    --bg: #fafafa;
+    --surface: #ffffff;
+    --surface-2: #f4f4f5;
+    --border: #e4e4e7;
+    --text: #09090b;
+    --muted: #71717a;
+    color-scheme: light;
+}
+.dark {
+    --bg: #0a0a0b;
+    --surface: #111113;
+    --surface-2: #18181b;
+    --border: #27272a;
+    --text: #fafafa;
+    --muted: #a1a1aa;
+    color-scheme: dark;
+}
+
+html[dir='rtl'] body { font-family: 'IBM Plex Sans Arabic', 'Inter', ui-sans-serif, system-ui, sans-serif; }
+
+body { background: var(--bg); color: var(--text); -webkit-font-smoothing: antialiased; }
+
+@utility card { @apply rounded-xl border bg-[var(--surface)] border-[var(--border)];
+}
+
+@utility muted { color: var(--muted);
+}
+
+@utility input {
+        @apply w-full rounded-lg border px-3 py-2 text-sm outline-none transition
+            bg-[var(--surface)] border-[var(--border)] focus:border-zinc-400 dark:focus:border-zinc-500
+            focus:ring-4 focus:ring-zinc-900/5 dark:focus:ring-white/5 placeholder:text-zinc-400;
+}
+
+@utility label { @apply mb-1.5 block text-[13px] font-medium;
+}
+
+@utility btn {
+        @apply inline-flex items-center justify-center gap-2 rounded-lg px-3.5 py-2 text-sm font-medium transition
+            disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-zinc-400/30;
+}
+
+@utility btn-primary { @apply btn bg-zinc-900 text-white hover:bg-zinc-700 dark:bg-white dark:text-zinc-900 dark:hover:bg-zinc-200;
+}
+
+@utility btn-secondary { @apply btn border border-[var(--border)] bg-[var(--surface)] hover:bg-[var(--surface-2)];
+}
+
+@utility btn-ghost { @apply btn hover:bg-[var(--surface-2)];
+}
+
+@utility btn-danger { @apply btn bg-red-600 text-white hover:bg-red-500;
+}
+
+@utility btn-wa { @apply btn bg-wa text-zinc-950 hover:brightness-95;
+}
+
+@utility table-head { @apply px-4 py-2.5 text-start text-xs font-medium uppercase tracking-wide muted;
+}
+
+@utility table-cell { @apply px-4 py-3 text-sm border-t border-[var(--border)];
+}
+
+@utility skeleton { @apply animate-pulse rounded-md bg-[var(--surface-2)];
+}
+
+.fade-enter-active, .fade-leave-active { transition: opacity .18s ease, transform .18s ease; }
+.fade-enter-from, .fade-leave-to { opacity: 0; transform: translateY(4px); }
+
+@keyframes flow { from { stroke-dashoffset: 24; } to { stroke-dashoffset: 0; } }
+.flow-line { stroke-dasharray: 6 6; animation: flow 1.2s linear infinite; }
+html[dir='rtl'] .flow-line { animation-direction: reverse; }
+@media (prefers-reduced-motion: reduce) { .flow-line, .animate-pulse, .animate-ping { animation: none !important; } }

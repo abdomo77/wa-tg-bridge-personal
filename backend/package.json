@@ -1,0 +1,35 @@
+{
+    "$schema": "https://www.schemastore.org/package.json",
+    "private": true,
+    "type": "module",
+    "scripts": {
+        "start": "concurrently -k -n web,worker,schedule,bridge \"php artisan serve --host=127.0.0.1 --port=8000 --tries=1\" \"php artisan queue:work --sleep=1 --timeout=75\" \"php artisan schedule:work\" \"npm --prefix ../baileys-service start\"",
+        "dev": "vite",
+        "build": "vue-tsc --noEmit && vite build",
+        "typecheck": "vue-tsc --noEmit"
+    },
+    "devDependencies": {
+        "@tailwindcss/vite": "^4.0.0",
+        "@types/node": "^26.6.12",
+        "@types/qrcode": "^1.5.6",
+        "@vitejs/plugin-vue": "^6.1.1",
+        "concurrently": "^10.0.3",
+        "laravel-vite-plugin": "^3.1",
+        "tailwindcss": "^4.0.0",
+        "typescript": "^6.0.3",
+        "vite": "^8.0.0",
+        "vue-tsc": "^3.4.1"
+    },
+    "optionalDependencies": {
+        "@laravel/multiplex": "^0.4.1"
+    },
+    "dependencies": {
+        "axios": "^1.22.0",
+        "laravel-echo": "^2.6.3",
+        "pusher-js": "^8.6.0",
+        "qrcode": "^1.5.4",
+        "vue": "^3.5.47",
+        "vue-i18n": "^11.4.29",
+        "vue-router": "^5.7.1"
+    }
+}
