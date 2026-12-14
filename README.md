@@ -1,54 +1,96 @@
 # Personal Bridge
 
-Send a WhatsApp message to a dedicated bridge number and get a reply from a Telegram bot in the same chat. One installation has one owner, one dashboard and one active route. English and Arabic are included.
+[العربية](#arabic) · [English](#english) · [Manual installation](MANUAL.md)
 
-The default setup runs on your computer with SQLite. It uses a local Node service for WhatsApp Web and Telegram, so you can pair both accounts without a public URL. Your computer must stay awake and connected for forwarding to work.
+<a id="arabic"></a>
 
-## Before you install
+## العربية
 
-- You need **two different WhatsApp numbers**. Use your everyday number to send messages and a separate number for the bridge. The bridge ignores its own outgoing messages to prevent loops.
-- Baileys is an unofficial WhatsApp Web client. Using it can put the linked number at risk of suspension. Use a dedicated number you control.
-- You need your own Telegram account, a bot you want to message and your own API ID and hash from [Telegram API development tools](https://my.telegram.org).
-- Use macOS or Linux with PHP 8.4 or 8.5, PDO SQLite, mbstring, XML, curl, Composer 2, and Node.js 22.16+ with npm. FFmpeg is optional for audio conversion.
+ابعت رسالة من واتساب لرقم مخصص للجسر، وهيوصلك رد بوت تيليجرام في نفس المحادثة. كل نسخة لها مالك واحد. لو عايز الجسر يفضل شغّال حتى وجهازك مقفول، ثبّته على سيرفر.
 
-## Install once
+### قبل ما تبدأ
 
-From the folder containing this README, run the following commands.
+- جهّز **رقمين واتساب مختلفين**. رقمك اليومي لإرسال الرسائل، ورقم مخصص للجسر لمسح رمز QR. الربط عن طريق Baileys غير رسمي، وممكن يعرّض الرقم المربوط للإيقاف.
+- افتح [حساب تيليجرام](https://my.telegram.org) واختار **API development tools**. أنشئ تطبيق لو معندكش واحد وجهّز **API ID** و**API hash**. دول مختلفين عن توكن البوت. احتفظ بيهم لنفسك.
+- للسيرفر، اختار سيرفر Linux عليه Docker وDocker Compose v2 حديث، ومعاه Bash وcurl وtar. لو بتختار سيرفر جديد، صورة جاهزة فيها Docker هتوفر عليك خطوات التثبيت.
+- اربط دومين فرعي زي `bridge.example.org` بعنوان السيرفر عن طريق سجل DNS من نوع A. لازم المنفذين 80 و443 يكونوا متاحين للجسر. لو السيرفر عليه مواقع بتستخدمهم بالفعل، استخدم سيرفر منفصل أو اختار التشغيل المحلي مع وكيل عكسي من إعدادك.
 
-```sh
-node setup.mjs
-npm --prefix baileys-service ci --ignore-scripts
-cd backend
-composer install
-npm ci
-npm run build
-php artisan migrate --force
-php artisan bridge:owner
+### تثبيت وتشغيل السيرفر بأمر واحد
+
+افتح Terminal من لوحة السيرفر أو اتصل عن طريق SSH، والصق السطر ده في Bash. الأمر بينزّل [برنامج التثبيت](install.sh) من الريبو ده ويشغّله.
+
+```bash
+bash <(curl -fsSL https://raw.githubusercontent.com/abdomo77/wa-tg-bridge-personal/personal/install.sh)
 ```
 
-The first command generates local keys and an empty database. It refuses to overwrite existing settings. The last command prompts for the owner's email and password. There is no registration page or default password.
+1. عند **Domain** اكتب الدومين فقط من غير `https://` أو مسار. أول تشغيل ممكن ياخد عدة دقائق.
+2. اكتب إيميل الدخول واختر كلمة مرور من 12 حرف على الأقل، وكررها. الكتابة مش هتظهر أثناء إدخال كلمة المرور أو الـAPI hash.
+3. أدخل **API ID** ثم **API hash**. البرنامج بيجهّز المفاتيح وقاعدة البيانات تلقائيًا.
+4. افتح الرابط اللي هيظهر لك. لو شهادة HTTPS لسه بتتجهز، استنى شوية. ما تتخطّاش تحذير الشهادة. بعد التشغيل تقدر تقفل SSH والجسر هيفضل شغّال.
 
-Edit `baileys-service/.env` in the project root. Fill in `TG_API_ID` and `TG_API_HASH` from Telegram. Keep the generated shared secret unchanged in both settings files.
+### ربط الحسابات
 
-## Start and pair
+1. سجّل الدخول وافتح **الإعدادات**. من واتساب على هاتف الجسر اختار **الأجهزة المرتبطة ← ربط جهاز** وامسح الرمز.
+2. من **نظرة عامة** كمّل الإعداد. اكتب رقمك اليومي بكود الدولة وابعت رسالة التحقق من الرقم ده لرقم الجسر.
+3. اربط تيليجرام بالرمز أو برقم الهاتف. اكتب اسم مستخدم البوت، اختبر الاتصال وفعّل الجسر.
+4. جرّب تبعت رسالة من رقمك اليومي لرقم الجسر. لو الرد موصلش، راجع سجل الرسائل.
 
-Run `npm start` from `backend`. This starts the web app, queue worker, scheduler and Node service. Open [the local dashboard](http://127.0.0.1:8000) and sign in. Stop all four processes with Ctrl+C. To start again, run the same command.
+### على جهازك بدل السيرفر
 
-1. In **Settings**, scan the QR code using Linked devices on the dedicated WhatsApp phone.
-2. On **Overview**, choose **Finish setup**. Enter your everyday WhatsApp number with its country code. Send the verification message from that number to the bridge number.
-3. Link Telegram by QR code or phone, then enter the bot username. Run the connection test and activate forwarding.
-4. Message the bridge number from your everyday phone. Check **Message logs** if a reply does not arrive. Run `php artisan bridge:doctor` in another terminal inside `backend` to check the configured services.
+ثبّت وافتح [Docker Desktop](https://www.docker.com/products/docker-desktop/)، ونزّل [ملف ZIP](https://github.com/abdomo77/wa-tg-bridge-personal/archive/refs/heads/personal.zip) وفك الضغط. على Windows افتح `Start.cmd`، وعلى Mac افتح `Start.command` أو شغّل `bash start.sh` في المجلد. على Linux شغّل `bash start.sh`. لو اتسألت عن الدومين اضغط Enter من غير كتابة. افتح [لوحة التحكم المحلية](http://127.0.0.1:8000). لازم جهازك وDocker يفضلوا شغالين.
 
-## Privacy
+### التشغيل والخصوصية
 
-Keep the dashboard and Node service on loopback. Anyone with access to a linked session may be able to use the corresponding account. Protect both `.env` files, `baileys-service/data`, `backend/database/database.sqlite` and `backend/storage`. Keep backups private and preserve the original application key. Never share login codes, QR screenshots or diagnostic output containing account details.
+- لإعادة التشغيل استخدم نفس أمر التثبيت أو نفس ملف التشغيل. الإعدادات والحساب محفوظين في وحدة تخزين Docker. التثبيت المنفصل القديم مش بيتنقل تلقائيًا.
+- لإيقاف الجسر، افتح مجلد المشروع (على السيرفر `~/personal-bridge`) وشغّل `docker compose --env-file .bridge.env stop`. ما تمسحش وحدة التخزين لأنها فيها المفاتيح وقاعدة البيانات والجلسات.
+- لو كتبت بيانات تطبيق تيليجرام غلط، شغّل `bash start.sh --telegram` من مجلد المشروع لإدخالها تاني.
+- لو الرابط مش بيفتح، راجع الدومين وسجلات DNS والمنافذ، ثم شغّل `docker compose --env-file .bridge.env logs --tail 50` من نفس المجلد. ما تشاركش السجلات أو رموز الدخول أو ملفات الإعدادات.
+- الجسر بيعالج الرسائل والمرفقات وبيبعتها للوجهة اللي اخترتها. حفظ نص الرسائل مقفول افتراضيًا، لكن بيانات التسليم والملفات المؤقتة والجلسات ممكن تفضل موجودة. افصل الأجهزة المرتبطة من واتساب وتيليجرام قبل ما تتخلص من السيرفر.
 
-The bridge processes messages and attachments locally and forwards them to the selected provider and bot. Message text history is off by default. Delivery metadata, temporary files, queued work and linked sessions can still exist locally. Unlink the devices in WhatsApp and Telegram when retiring an installation.
+---
 
-## Other integrations
+<a id="english"></a>
 
-The default setup uses Telegram account mode. Optional Slack, Telegram Bot API and WhatsApp Cloud API integrations require additional provider settings and publicly reachable HTTPS webhook endpoints. See `backend/.env.example` for the configuration names. Keep the dashboard and local Node port private. Restart the services after changing settings.
+## English
 
-## Tests
+Message a dedicated WhatsApp number and receive your Telegram bot’s reply in the same chat. Each installation has one owner. Run it on a server to keep forwarding messages while your computer is off.
 
-From the repository root after installation, run `npm --prefix baileys-service test`, `npm --prefix backend run build` and `(cd backend && php artisan test)`. Provider tests use simulated responses.
+### What you need
+
+- **Two different WhatsApp numbers.** Send messages from your everyday number. Use a dedicated bridge phone to scan the QR code. Baileys is an unofficial WhatsApp client and the linked number may be suspended.
+- A Telegram account and a bot to talk to. Sign in at [my.telegram.org](https://my.telegram.org), select **API development tools** and create an application if needed. Save the **API ID** and **API hash** privately. These are separate from a bot token.
+- A Linux server with Docker, a recent Compose v2 or later, Bash, curl and tar. A server image with Docker preinstalled is the easiest starting point.
+- A subdomain such as `bridge.example.org` with a DNS A record pointing to the server. Allow incoming TCP ports 80 and 443 and make sure they are free. If another site already uses them, use a separate server or manage your own reverse proxy in local mode.
+
+### Install and start on a server
+
+Open your server’s terminal or connect over SSH and paste this line in Bash. It downloads and runs the [installer](install.sh) from this repository.
+
+```bash
+bash <(curl -fsSL https://raw.githubusercontent.com/abdomo77/wa-tg-bridge-personal/personal/install.sh)
+```
+
+1. Enter the **domain** without `https://` or a path. The first build can take several minutes.
+2. Enter your login email and a password of at least 12 characters. Confirm it. Password and hash input stays hidden.
+3. Enter the Telegram **API ID** and **API hash**. The installer generates the local keys and creates the SQLite database.
+4. Visit the printed URL. HTTPS certificate issuance can take a few minutes. Wait for a valid certificate before signing in. You can disconnect SSH once the bridge starts. Docker restarts the service after a reboot unless you stopped it.
+
+### Pair your phones and Telegram
+
+1. Sign in and open **Settings**. On the dedicated WhatsApp phone, select **Linked devices → Link a device** and scan the QR code.
+2. Choose **Overview → Finish setup**. Enter your everyday number with its country code. Send the verification message from that number to the bridge number.
+3. Link Telegram by QR code or phone. Enter the bot username, run the connection test and activate forwarding.
+4. Message the bridge number from your everyday phone. Check **Message logs** if a reply does not arrive.
+
+### Run on your computer instead
+
+Install and open [Docker Desktop](https://www.docker.com/products/docker-desktop/), then [download the ZIP](https://github.com/abdomo77/wa-tg-bridge-personal/archive/refs/heads/personal.zip) and extract it. Open `Start.cmd` on Windows or `Start.command` on Mac. On Linux or Mac you can also run `bash start.sh` from the extracted folder. Leave the domain blank when prompted. Open [your dashboard](http://127.0.0.1:8000). Keep your computer awake and Docker running.
+
+### Operation and privacy
+
+- Run the same command or launcher again to start an existing installation. It reuses the downloaded files and saved account. Docker uses a separate volume and does not import an earlier manual installation.
+- In the project directory (`~/personal-bridge` on the server), use `docker compose --env-file .bridge.env stop` to stop. Keep the Docker volume and its backups private. Deleting it removes the keys, sessions and database.
+- To correct the Telegram API ID or hash, run `bash start.sh --telegram` in the project directory.
+- If the URL fails, check DNS and ports, then run `docker compose --env-file .bridge.env logs --tail 50` in that directory. Never share logs, pairing codes or configuration files.
+- The bridge processes and forwards messages and attachments to the selected provider and bot. Message text history is off by default. Delivery metadata, temporary files and sessions may remain on disk. Unlink devices in WhatsApp and Telegram before retiring the server.
+- For custom integrations or installation without Docker, see the [manual guide](MANUAL.md).

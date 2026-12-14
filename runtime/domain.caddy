@@ -1,0 +1,5 @@
+{$BRIDGE_DOMAIN} {
+    @internal path /webhooks/baileys /webhooks/telegram-user
+    respond @internal 404
+    import dashboard
+}

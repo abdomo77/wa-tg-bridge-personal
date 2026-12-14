@@ -13,3 +13,5 @@ baileys-service/.env
 *.session
 *.zip
 .DS_Store
+
+.bridge.env

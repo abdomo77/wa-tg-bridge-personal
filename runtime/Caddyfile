@@ -1,0 +1,21 @@
+{
+    admin off
+    http_port 8080
+    https_port 8443
+}
+(dashboard) {
+    root * /app/backend/public
+    encode gzip
+    header {
+        X-Content-Type-Options nosniff
+        X-Frame-Options DENY
+        Referrer-Policy no-referrer
+    }
+    php_fastcgi 127.0.0.1:9000
+    file_server
+}
+:8000 {
+    {$INTERNAL_BIND}
+    import dashboard
+}
+import {$EXTRA_SITE:unused-*.caddy}
