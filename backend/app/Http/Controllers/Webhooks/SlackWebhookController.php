@@ -18,7 +18,8 @@ class SlackWebhookController extends Controller
 {
     public function receive(Request $request): Response
     {
-        $secret = (string) config('bridge.slack.signing_secret');
+        $cfg = Destinations::slackConfig();
+        $secret = (string) $cfg['signing_secret'];
         $timestamp = (string) $request->header('X-Slack-Request-Timestamp');
         $signature = (string) $request->header('X-Slack-Signature');
         if (! Destinations::enabled('slack') || strlen($secret) < 16 || ! ctype_digit($timestamp)
@@ -33,13 +34,16 @@ class SlackWebhookController extends Controller
         if (($payload['type'] ?? '') === 'url_verification') {
             return response()->json(['challenge' => (string) ($payload['challenge'] ?? '')]);
         }
+        if (isset($cfg['team_id']) && ($payload['team_id'] ?? null) !== $cfg['team_id']) {
+            return response('Wrong workspace', 403);
+        }
         $event = $payload['event'] ?? null;
         $eventId = (string) ($payload['event_id'] ?? '');
         if (($payload['type'] ?? '') !== 'event_callback' || ! is_array($event) || $eventId === '' || ($event['type'] ?? '') !== 'message') {
             return response('ok', 200);
         }
         if (WebhookEvent::claim('slack', $eventId, (string) ($event['subtype'] ?? 'message'))) {
-            ProcessSlackEvent::dispatch($event, $eventId);
+            ProcessSlackEvent::dispatch($event, $eventId, $cfg['team_id'] ?? null, $cfg['user_id'] ?? null);
         }
 
         return response('ok', 200);

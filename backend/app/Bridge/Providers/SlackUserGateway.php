@@ -234,13 +234,18 @@ class SlackUserGateway implements TelegramGateway
         return (int) config('bridge.slack.thread_idle_minutes') > 0 ? Cache::get("slack:thread:{$channel}") : null;
     }
 
+    public function ownsDm(string $member, string $channel): bool
+    {
+        return $this->dmChannel(SlackIds::memberToInt($member)) === $channel;
+    }
+
     private function dmChannel(int|string $chatId): string
     {
         $member = is_int($chatId) || ctype_digit((string) $chatId)
             ? SlackIds::intToMember((int) $chatId)
             : ($this->findUser((string) $chatId)['id'] ?? throw new ProviderException('slack', 'Slack member not found', 'chat_not_found'));
 
-        return Cache::remember("slack:dm:{$member}", now()->addDay(),
+        return Cache::remember('slack:dm:'.($this->config['team_id'] ?? '').':'.$this->selfId().":{$member}", now()->addDay(),
             fn () => (string) $this->api('conversations.open', ['users' => $member, 'return_im' => true])['channel']['id']);
     }
 

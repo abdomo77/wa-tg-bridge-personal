@@ -17,6 +17,11 @@ if [[ ${1:-} == setup ]]; then
     exec php artisan bridge:welcome
 fi
 php artisan bridge:welcome --check
+if ! grep -q '^TG_API_ID=$' /state/service.env; then
+    export BRIDGE_DESTINATIONS=telegram,slack
+else
+    export BRIDGE_DESTINATIONS=slack
+fi
 trap 'exit 0' TERM INT
 trap 'kill $(jobs -pr) 2>/dev/null || true; wait || true' EXIT
 php-fpm -F &

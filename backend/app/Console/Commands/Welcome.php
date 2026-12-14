@@ -31,14 +31,25 @@ class Welcome extends Command
         }
 
         if (! is_file($file) || $this->option('telegram')) {
-            $this->line('https://my.telegram.org → API development tools');
-            $this->line('Enter your Telegram app credentials • أدخل بيانات تطبيق تيليجرام');
-            do {
-                $id = trim((string) $this->ask('API ID (numbers only)'));
-            } while (! preg_match('/^[1-9][0-9]{0,9}$/D', $id));
-            do {
-                $hash = trim((string) $this->secret('API hash (32 hexadecimal characters)', false));
-            } while (! preg_match('/^[a-f0-9]{32}$/iD', $hash));
+            $telegram = $this->option('telegram') || $this->choice(
+                'Destination • الوجهة (Slack needs a public HTTPS URL)',
+                ['Telegram + optional Slack', 'Slack only'],
+                0,
+            ) !== 'Slack only';
+            $id = $hash = '';
+            if ($telegram) {
+                $this->line('https://my.telegram.org → API development tools');
+                $this->line('Enter your Telegram app credentials • أدخل بيانات تطبيق تيليجرام');
+                do {
+                    $id = trim((string) $this->ask('API ID (numbers only)'));
+                } while (! preg_match('/^[1-9][0-9]{0,9}$/D', $id));
+                do {
+                    $hash = trim((string) $this->secret('API hash (32 hexadecimal characters)', false));
+                } while (! preg_match('/^[a-f0-9]{32}$/iD', $hash));
+
+            } else {
+                $this->info('Open Connections → Slack after login • افتح الاتصالات واربط حساب Slack بعد الدخول');
+            }
 
             $config = strtr(file_get_contents(base_path('../baileys-service/.env.example')), [
                 'BAILEYS_SECRET=' => 'BAILEYS_SECRET='.config('bridge.whatsapp.baileys_secret'),

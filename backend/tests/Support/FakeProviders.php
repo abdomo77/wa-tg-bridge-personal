@@ -257,7 +257,7 @@ trait FakeProviders
         $ok = fn (array $body) => Http::response(['ok' => true] + $body);
 
         return match (Str::afterLast((string) parse_url($url, PHP_URL_PATH), '/')) {
-            'auth.test' => $ok(['user_id' => self::SLACK_SELF, 'user' => 'personal-bridge', 'team' => 'helperbotnew']),
+            'auth.test' => $ok(['user_id' => self::SLACK_SELF, 'user' => 'personal-bridge', 'team' => 'Demo workspace', 'team_id' => 'T0TEAM']),
             'users.info' => isset($this->slackUsers[$data['user'] ?? '']) ? $ok(['user' => $this->slackUsers[$data['user']]]) : Http::response(['ok' => false, 'error' => 'user_not_found']),
             'users.list' => $ok(['members' => array_values($this->slackUsers), 'response_metadata' => ['next_cursor' => '']]),
             'bots.info' => $ok(['bot' => ['id' => $data['bot'], 'user_id' => 'U0TESTBOTS']]),

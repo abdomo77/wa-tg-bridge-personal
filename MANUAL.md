@@ -28,7 +28,7 @@ php artisan bridge:owner
 
 The first command generates local keys and an empty database. It refuses to overwrite existing settings. The last command prompts for the owner's email and password. There is no registration page or default password.
 
-Edit `baileys-service/.env` in the project root. Fill in `TG_API_ID` and `TG_API_HASH` from Telegram. Keep the generated shared secret unchanged in both settings files.
+For Slack only, set `BRIDGE_DESTINATIONS=slack` in `backend/.env` and skip Telegram credentials. For Telegram, edit `baileys-service/.env` in the project root. Fill in `TG_API_ID` and `TG_API_HASH` from Telegram. Keep the generated shared secret unchanged in both settings files.
 
 ## Start and pair
 

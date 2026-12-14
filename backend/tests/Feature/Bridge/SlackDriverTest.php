@@ -43,6 +43,52 @@ class SlackDriverTest extends TestCase
         return $user;
     }
 
+    public function test_owner_can_link_a_private_slack_account_without_telegram_and_unlink_it(): void
+    {
+        config(['bridge.slack.user_token' => null, 'bridge.slack.signing_secret' => null]);
+        $owner = $this->verifiedUser();
+        $data = ['user_token' => 'xoxp-'.bin2hex(random_bytes(12)), 'signing_secret' => bin2hex(random_bytes(16))];
+        $this->postJson('/api/slack/account', $data)->assertUnauthorized();
+        $this->actingAs($owner)->postJson('/api/slack/account', $data)->assertOk();
+        $owner->refresh();
+        $state = $this->getJson('/api/bridge')->assertOk()->assertJsonPath('slack_account.workspace', 'Demo workspace');
+        foreach ($data as $value) {
+            $this->assertStringNotContainsString($value, $owner->getRawOriginal('slack_account'));
+            $this->assertStringNotContainsString($value, $state->getContent());
+            $this->assertStringNotContainsString($value, $this->getJson('/api/settings/export')->getContent());
+        }
+        $this->assertDatabaseCount('telegram_accounts', 0);
+        $id = $this->postJson('/api/telegram/bots', ['platform' => 'slack', 'username' => 'HelperBot'])->assertCreated()->json('bot.id');
+        $this->postJson("/api/telegram/bots/{$id}/test")->assertOk();
+        Http::assertSent(fn ($r) => str_ends_with($r->url(), '/chat.postMessage') && $r->hasHeader('Authorization', 'Bearer '.$data['user_token']));
+        $send = function ($team, $channel) use ($data) {
+            $payload = ['type' => 'event_callback', 'event_id' => uniqid(), 'team_id' => $team, 'event' => $this->slackBotMessage('Hi', ['channel' => $channel])];
+            $ts = time();
+            $signature = 'v0='.hash_hmac('sha256', "v0:{$ts}:".json_encode($payload), $data['signing_secret']);
+
+            return $this->postSlackEvent([], signature: $signature, timestamp: $ts, payload: $payload);
+        };
+        $send('TOTHER', 'DU0TESTBOTS')->assertForbidden();
+        $send('T0TEAM', 'DFOREIGN')->assertOk();
+        $this->assertNull(TelegramBot::find($id)->test_passed_at);
+        $send('T0TEAM', 'DU0TESTBOTS')->assertOk();
+        $this->postJson('/api/bridge/activate', ['telegram_bot_id' => $id, 'consent' => true])->assertOk();
+        $this->deleteJson('/api/slack/account')->assertOk();
+        $this->assertNull($owner->refresh()->slack_account);
+        $this->assertNull($owner->liveConnection);
+        $send('T0TEAM', 'DU0TESTBOTS')->assertUnauthorized();
+    }
+
+    public function test_rejected_slack_token_is_not_persisted(): void
+    {
+        config(['bridge.slack.user_token' => null]);
+        $this->providerOverrides['slack'] = fn () => Http::response(['ok' => false, 'error' => 'invalid_auth']);
+        $owner = $this->verifiedUser();
+        $data = ['user_token' => 'xoxp-'.bin2hex(random_bytes(12)), 'signing_secret' => bin2hex(random_bytes(16))];
+        $this->actingAs($owner)->postJson('/api/slack/account', $data)->assertUnprocessable();
+        $this->assertNull($owner->refresh()->slack_account);
+    }
+
     public function test_slack_ids_map_to_integers_and_back(): void
     {
         foreach (['U0TESTBOTS', 'U07ABCDE12', 'W0123456789', 'USLACKBOT'] as $id) {

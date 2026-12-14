@@ -1,0 +1,9 @@
+{
+  "display_information": { "name": "Personal Bridge" },
+  "oauth_config": {
+    "scopes": {
+      "user": ["chat:write", "im:history", "im:read", "im:write", "files:read", "files:write", "users:read"]
+    }
+  },
+  "settings": { "socket_mode_enabled": false, "token_rotation_enabled": false }
+}

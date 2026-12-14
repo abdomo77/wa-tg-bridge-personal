@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue';
+import { useRoute } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import { api, errorMessage } from '@/lib/api';
 import type { Bot, BridgeState, Platform } from '@/lib/types';
@@ -9,6 +10,7 @@ import CopyField from '@/components/CopyField.vue';
 import Alert from '@/components/Alert.vue';
 import StatusBadge from '@/components/StatusBadge.vue';
 import ConnectionDiagram from '@/components/ConnectionDiagram.vue';
+import SlackAccountLink from '@/components/SlackAccountLink.vue';
 import TelegramAccountLink from '@/components/TelegramAccountLink.vue';
 
 const { t, te, locale } = useI18n();
@@ -16,6 +18,7 @@ const state = ref<BridgeState | null>(null);
 const phone = ref('');
 const phoneCode = ref<{ message: string; wa_link: string | null; expires_at: string } | null>(null);
 const botUsername = ref('');
+const route = useRoute();
 const picked = ref<Platform | null>(null);
 const challenge = ref<{ code: string | null; bot: Bot; probe_error: string | null } | null>(null);
 const token = ref('');
@@ -84,6 +87,7 @@ const activate = () => run(async () => {
 
 onMounted(async () => {
     await load();
+    picked.value = state.value?.destinations.find(p => p === route.query.platform) ?? null;
     timer = window.setInterval(load, 4000); // live progress while waiting for webhooks
 });
 onUnmounted(() => clearInterval(timer));
@@ -166,10 +170,11 @@ onUnmounted(() => clearInterval(timer));
             <template v-else>
                 <div v-if="state.destinations.length > 1" class="flex items-center justify-between text-sm">
                     <span class="muted">{{ t('onboarding.sendingTo') }} <span class="font-medium text-[var(--text)]">{{ t(`onboarding.platform.${platform}`) }}</span></span>
-                    <button type="button" class="btn-ghost text-sm" @click="picked = null; challenge = null">{{ t('onboarding.changePlatform') }}</button>
+                    <button type="button" class="btn-ghost text-sm" @click="picked = null; challenge = null; botUsername = ''; error = ''; token = ''">{{ t('onboarding.changePlatform') }}</button>
                 </div>
 
-                <div v-if="needsAccount" class="card p-6">
+                <SlackAccountLink v-if="platform === 'slack' && !state.slack_account" :state="state" @changed="load" />
+                <div v-else-if="needsAccount" class="card p-6">
                     <TelegramAccountLink @linked="load" />
                 </div>
 
@@ -212,7 +217,7 @@ onUnmounted(() => clearInterval(timer));
                         </div>
                     </div>
                     <form class="mt-5 flex gap-2" @submit.prevent="startBot">
-                        <label class="sr-only" for="bot">{{ t('onboarding.botLabel') }}</label>
+                        <label class="sr-only" for="bot">{{ platform === 'slack' ? t('connections.slackBot') : t('onboarding.botLabel') }}</label>
                         <input id="bot" v-model="botUsername" class="input font-mono" dir="ltr" :placeholder="platform === 'slack' ? t('onboarding.slackPlaceholder') : t('onboarding.botPlaceholder')" required />
                         <button class="btn-primary shrink-0" :disabled="busy">{{ t('onboarding.connectBot') }}</button>
                     </form>
@@ -241,7 +246,7 @@ onUnmounted(() => clearInterval(timer));
 
         <!-- Step 3: test + consent + activate -->
         <section v-else-if="state.step === 'activate' && verifiedBot" class="space-y-4">
-            <ConnectionDiagram :phone="state.whatsapp?.phone" :bot="verifiedBot.username" status="pending" />
+            <ConnectionDiagram :phone="state.whatsapp?.phone" :platform="verifiedBot.platform" :bot="verifiedBot.username" status="pending" />
             <div class="card p-6">
                 <div class="flex items-center justify-between gap-4">
                     <div>
@@ -266,7 +271,7 @@ onUnmounted(() => clearInterval(timer));
 
         <!-- Done -->
         <section v-else-if="state.step === 'done' && state.connection" class="space-y-4">
-            <ConnectionDiagram :phone="state.whatsapp?.phone" :bot="state.connection.bot.username" :status="state.connection.status" />
+            <ConnectionDiagram :phone="state.whatsapp?.phone" :platform="state.connection.bot.platform" :bot="state.connection.bot.username" :status="state.connection.status" />
             <div class="card flex flex-col items-center gap-4 p-8 text-center sm:flex-row sm:text-start">
                 <div class="flex-1">
                     <h3 class="text-lg font-semibold">🎉 {{ t('onboarding.done') }}</h3>

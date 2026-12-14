@@ -54,6 +54,10 @@ class BridgeController extends Controller
             'bridge_bot_username' => config('bridge.telegram.bot_username'),
             // Where users may send their messages, how Telegram is reached, and one-tap bot suggestions.
             'destinations' => Destinations::available(),
+            'slack_account' => $user->slack_account
+                ? array_intersect_key($user->slack_account, array_flip(['workspace', 'member']))
+                : (config('bridge.slack.user_token') && config('bridge.slack.signing_secret') ? ['manual' => true] : null),
+            'slack_webhook' => rtrim(config('app.url'), '/').'/webhooks/slack',
             'telegram_mode' => Destinations::telegramMode(),
             'quick_bots' => array_intersect_key((array) config('bridge.quick_bots'), array_flip(Destinations::available())),
             'telegram_account' => $this->accountPayload($user->telegramAccount()->first()),

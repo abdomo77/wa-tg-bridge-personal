@@ -19,6 +19,8 @@ export interface Bot {
 export interface BridgeState {
     step: 'whatsapp' | 'telegram' | 'activate' | 'done';
     business_number: string; click_to_chat: string | null; bridge_bot_username: string | null;
+    slack_account: { member?: string; workspace?: string; manual?: boolean } | null;
+    slack_webhook: string;
     destinations: Platform[]; telegram_mode: 'bot' | 'account'; quick_bots: Partial<Record<Platform, string[]>>;
     telegram_account: Omit<TelegramAccount, 'step' | 'qr_url' | 'password_hint' | 'via_app'> | null;
     whatsapp: { id: number; phone: string; verified: boolean; verified_at: string | null; code_expires_at: string | null; window_open: boolean } | null;

@@ -33,5 +33,5 @@ return Application::configure(basePath: dirname(__DIR__))
             fn (Request $request) => $request->is('api/*') || $request->is('webhooks/*') || $request->expectsJson(),
         );
         // Never log secrets or message bodies from request input.
-        $exceptions->dontFlash(['password', 'password_confirmation', 'token', 'current_password']);
+        $exceptions->dontFlash(['password', 'password_confirmation', 'token', 'current_password', 'user_token', 'signing_secret']);
     })->create();

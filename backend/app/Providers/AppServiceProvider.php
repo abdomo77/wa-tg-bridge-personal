@@ -24,7 +24,7 @@ class AppServiceProvider extends ServiceProvider
         // Destinations are picked per bot (App\Bridge\Support\Destinations): this binding is the central bridge
         // bot; Slack is one shared workspace member; Telegram accounts get a gateway per user account.
         $this->app->singleton(TelegramGateway::class, fn () => new BotApiTelegramGateway(config('bridge.telegram')));
-        $this->app->singleton(SlackUserGateway::class, fn () => new SlackUserGateway(config('bridge.slack')));
+        $this->app->bind(SlackUserGateway::class, fn () => new SlackUserGateway(\App\Bridge\Support\Destinations::slackConfig()));
     }
 
     public function boot(): void

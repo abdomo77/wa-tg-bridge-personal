@@ -50,6 +50,14 @@ class Destinations
         return app(TelegramGateway::class); // central bridge bot
     }
 
+    // Read per operation so a running queue worker sees account changes immediately.
+    public static function slackConfig(): array
+    {
+        $account = \App\Models\User::query()->select('slack_account')->first()?->slack_account;
+
+        return ($account ?? []) + config('bridge.slack');
+    }
+
     public static function slack(): SlackUserGateway
     {
         return app(SlackUserGateway::class);

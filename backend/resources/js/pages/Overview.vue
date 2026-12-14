@@ -58,7 +58,7 @@ onUnmounted(() => { stop(); clearInterval(timer); });
             <RouterLink to="/setup" class="btn-primary">{{ t('overview.setupCta') }}</RouterLink>
         </div>
 
-        <ConnectionDiagram :phone="bridge?.whatsapp?.phone" :bot="bridge?.connection?.bot.username ?? null"
+        <ConnectionDiagram :phone="bridge?.whatsapp?.phone" :platform="bridge?.connection?.bot.platform" :bot="bridge?.connection?.bot.username ?? null"
                            :status="bridge?.connection?.status ?? 'notConnected'" />
 
         <div class="grid grid-cols-2 gap-3 lg:grid-cols-5">

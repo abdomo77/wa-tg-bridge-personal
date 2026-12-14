@@ -46,6 +46,14 @@ class FlushSlackMessage implements ShouldBeEncrypted, ShouldQueue
         if (! $stash || (int) $stash['seq'] !== $this->seq) {
             return; // a newer edit is pending: its own job forwards the final text
         }
+        if (isset($stash['team'])) {
+            $account = \App\Bridge\Support\Destinations::slackConfig();
+            if (($account['team_id'] ?? null) !== $stash['team'] || ($account['user_id'] ?? null) !== $stash['member']) {
+                Cache::forget($key);
+
+                return;
+            }
+        }
         if (! Cache::add("slack:flushed:{$this->channel}:{$this->ts}", 1, now()->addDays(3))) {
             return;
         }

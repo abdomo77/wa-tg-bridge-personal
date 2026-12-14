@@ -20,13 +20,14 @@ class User extends Authenticatable
         'notification_preferences', 'transfer_consent_at',
     ];
 
-    protected $hidden = ['password', 'remember_token'];
+    protected $hidden = ['password', 'remember_token', 'slack_account'];
 
     protected function casts(): array
     {
         return [
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
+            'slack_account' => 'encrypted:array',
             'store_message_content' => 'boolean',
             'notification_preferences' => 'array',
             'transfer_consent_at' => 'datetime',

@@ -27,7 +27,7 @@ class ProcessSlackEvent implements ShouldBeEncrypted, ShouldQueue
 
     public int $tries = 5;
 
-    public function __construct(public readonly array $event, public readonly string $eventId) {}
+    public function __construct(public readonly array $event, public readonly string $eventId, public readonly ?string $team = null, public readonly ?string $member = null) {}
 
     public function backoff(): array
     {
@@ -36,6 +36,14 @@ class ProcessSlackEvent implements ShouldBeEncrypted, ShouldQueue
 
     public function handle(SlackFormatter $formatter): void
     {
+        if (isset($this->team)) {
+            $account = Destinations::slackConfig();
+            if (($account['team_id'] ?? null) !== $this->team || ($account['user_id'] ?? null) !== $this->member) {
+                WebhookEvent::mark('slack', $this->eventId, 'ignored');
+
+                return;
+            }
+        }
         $outcome = Destinations::enabled(Destinations::SLACK) ? $this->process(Destinations::slack(), $formatter) : 'driver_disabled';
         WebhookEvent::mark('slack', $this->eventId, $outcome === 'queued' ? 'processed' : 'ignored');
     }
@@ -82,6 +90,10 @@ class ProcessSlackEvent implements ShouldBeEncrypted, ShouldQueue
             return 'not_bot'; // people writing to the bridge member are never forwarded (privacy)
         }
 
+        if (isset($this->team) && ! $gateway->ownsDm($sender, $channel)) {
+            return 'wrong_dm';
+        }
+
         $text = (string) ($msg['text'] ?? '');
         if (trim($text) === '' && ! empty($msg['blocks'])) {
             $text = $formatter->textFromBlocks($msg['blocks']);
@@ -115,7 +127,7 @@ class ProcessSlackEvent implements ShouldBeEncrypted, ShouldQueue
                 return null; // an older event processed late: the stash already holds newer content
             }
             $seq = ($current['seq'] ?? 0) + 1;
-            Cache::put($key, encrypt(['seq' => $seq, 'version' => $version, 'messages' => $messages]), now()->addHour());
+            Cache::put($key, encrypt(['seq' => $seq, 'version' => $version, 'messages' => $messages, 'team' => $this->team ?? null, 'member' => $this->member ?? null]), now()->addHour());
 
             return $seq;
         });

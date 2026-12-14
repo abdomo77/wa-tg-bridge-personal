@@ -3,7 +3,7 @@ import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import StatusBadge from './StatusBadge.vue';
 
-const props = defineProps<{ phone?: string | null; bot?: string | null; status: string; botHealth?: string }>();
+const props = defineProps<{ platform?: string; phone?: string | null; bot?: string | null; status: string; botHealth?: string }>();
 const { t } = useI18n();
 const live = computed(() => props.status === 'active');
 </script>
@@ -38,12 +38,13 @@ const live = computed(() => props.status === 'active');
                 <line x1="0" y1="8" x2="80" y2="8" stroke-width="2" :class="live ? 'flow-line stroke-tg' : 'stroke-zinc-300 dark:stroke-zinc-700'" />
             </svg>
 
-            <!-- Telegram bot -->
+            <!-- Selected destination -->
             <div class="flex flex-col items-center text-center">
-                <div class="flex h-12 w-12 items-center justify-center rounded-2xl bg-tg/15 text-tg-deep dark:text-tg">
+                <div v-if="platform === 'slack'" class="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#611f69] text-xl font-bold text-white">S</div>
+                <div v-else class="flex h-12 w-12 items-center justify-center rounded-2xl bg-tg/15 text-tg-deep dark:text-tg">
                     <svg viewBox="0 0 24 24" class="h-6 w-6" fill="currentColor" aria-hidden="true"><path d="M21.9 4.3 18.7 19.4c-.2 1-.9 1.3-1.7.8l-4.8-3.5-2.3 2.2c-.3.3-.5.5-1 .5l.3-4.9 8.9-8c.4-.3-.1-.5-.6-.2l-11 6.9-4.7-1.5c-1-.3-1-1 .2-1.5L20.5 3c.9-.3 1.6.2 1.4 1.3Z"/></svg>
                 </div>
-                <p class="mt-2 text-xs muted">{{ t('diagram.bot') }}</p>
+                <p class="mt-2 text-xs muted">{{ platform === 'slack' ? 'Slack' : t('diagram.bot') }}</p>
                 <p class="mt-0.5 font-mono text-[13px]" dir="ltr">{{ bot ? '@' + bot : '—' }}</p>
             </div>
         </div>

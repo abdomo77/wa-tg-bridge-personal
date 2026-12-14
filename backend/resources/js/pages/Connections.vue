@@ -3,7 +3,7 @@ import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
 import { api, errorMessage } from '@/lib/api';
-import type { BridgeState } from '@/lib/types';
+import type { BridgeState, Platform } from '@/lib/types';
 import { formatDate, relativeTime } from '@/lib/theme';
 import { auth } from '@/stores/auth';
 import { onUserEvents } from '@/lib/realtime';
@@ -11,6 +11,7 @@ import StatusBadge from '@/components/StatusBadge.vue';
 import ConnectionDiagram from '@/components/ConnectionDiagram.vue';
 import Alert from '@/components/Alert.vue';
 import EmptyState from '@/components/EmptyState.vue';
+import SlackAccountLink from '@/components/SlackAccountLink.vue';
 import TelegramAccountLink from '@/components/TelegramAccountLink.vue';
 
 const { t, te, locale } = useI18n();
@@ -24,7 +25,10 @@ let stop = () => {};
 const conn = computed(() => state.value?.connection ?? null);
 const bot = computed(() => conn.value?.bot ?? state.value?.bots.find((b) => b.status === 'verified') ?? null);
 const tgAccount = computed(() => state.value?.telegram_account ?? null);
-const showAccount = computed(() => state.value?.telegram_mode === 'account' && !!state.value?.destinations.includes('telegram') && bot.value?.platform !== 'slack');
+const picked = ref<Platform | null>(null);
+const selected = computed(() => picked.value ?? bot.value?.platform ?? (state.value?.slack_account ? 'slack' : state.value?.destinations[0]));
+const showAccount = computed(() => selected.value === 'telegram' && state.value?.telegram_mode === 'account');
+const setup = computed(() => ({ path: '/setup', query: { platform: selected.value } }));
 
 async function load() {
     state.value = (await api.get('/bridge')).data;
@@ -47,7 +51,7 @@ onUnmounted(() => stop());
         <Alert v-if="error" tone="error">{{ error }}</Alert>
         <div v-if="!state" class="skeleton h-40 w-full" />
         <template v-else>
-            <ConnectionDiagram :phone="state.whatsapp?.phone" :bot="conn?.bot.username ?? null" :status="conn?.status ?? 'notConnected'" />
+            <ConnectionDiagram :phone="state.whatsapp?.phone" :platform="conn?.bot.platform ?? selected" :bot="conn?.bot.username ?? null" :status="conn?.status ?? 'notConnected'" />
 
             <div class="grid gap-4 md:grid-cols-2">
                 <!-- WhatsApp -->
@@ -66,13 +70,13 @@ onUnmounted(() => stop());
                         <button class="btn-secondary mt-5 text-red-600" :disabled="busy"
                                 @click="act(() => api.delete(`/whatsapp/${state!.whatsapp!.id}`), t('connections.removePhoneConfirm'))">{{ t('connections.removePhone') }}</button>
                     </template>
-                    <EmptyState v-else :title="t('connections.addPhone')"><RouterLink to="/setup" class="btn-primary">{{ t('connections.addPhone') }}</RouterLink></EmptyState>
+                    <EmptyState v-else :title="t('connections.addPhone')"><RouterLink :to="setup" class="btn-primary">{{ t('connections.addPhone') }}</RouterLink></EmptyState>
                 </section>
 
                 <!-- Telegram -->
                 <section class="card p-5">
                     <div class="flex items-center justify-between">
-                        <h2 class="text-sm font-medium">{{ bot?.platform === 'slack' ? t('connections.slackBot') : t('connections.telegram') }}</h2>
+                        <h2 class="text-sm font-medium">{{ bot?.platform === 'slack' ? t('connections.slackBot') : !bot && state.destinations.includes('slack') ? state.destinations.map(p => t('onboarding.platform.' + p)).join(' / ') : t('connections.telegram') }}</h2>
                         <StatusBadge v-if="conn" :status="conn.status" :pulse="conn.status === 'active'" />
                     </div>
                     <template v-if="bot">
@@ -89,12 +93,24 @@ onUnmounted(() => stop());
                             <button class="btn-secondary" :disabled="busy" @click="act(() => api.post(`/telegram/bots/${bot!.id}/test`))">{{ t('connections.test') }}</button>
                             <button v-if="conn?.status === 'active'" class="btn-secondary" :disabled="busy" @click="act(() => api.post('/bridge/pause'))">{{ t('connections.pause') }}</button>
                             <button v-if="conn?.status === 'paused'" class="btn-primary" :disabled="busy" @click="act(() => api.post('/bridge/resume'))">{{ t('connections.resume') }}</button>
-                            <button class="btn-secondary" :disabled="busy" @click="act(async () => { await api.delete(`/telegram/bots/${bot!.id}`); router.push('/setup'); }, t('connections.disconnectConfirm'))">{{ t('connections.change') }}</button>
+                            <button class="btn-secondary" :disabled="busy" @click="act(async () => { await api.delete(`/telegram/bots/${bot!.id}`); router.push(setup); }, t('connections.disconnectConfirm'))">{{ t('connections.change') }}</button>
                             <button v-if="conn" class="btn-ghost text-red-600" :disabled="busy" @click="act(() => api.post('/bridge/disconnect'), t('connections.disconnectConfirm'))">{{ t('connections.disconnect') }}</button>
                         </div>
                     </template>
-                    <EmptyState v-else :title="t('connections.noBot')"><RouterLink to="/setup" class="btn-primary">{{ t('overview.setupCta') }}</RouterLink></EmptyState>
+                    <EmptyState v-else :title="t('connections.noBot')"><RouterLink :to="setup" class="btn-primary">{{ t('overview.setupCta') }}</RouterLink></EmptyState>
                 </section>
+
+                <div v-if="state.destinations.length > 1" class="space-y-2 md:col-span-2">
+                    <h2 class="text-sm font-medium">{{ t('slack.accounts') }}</h2>
+                    <div class="flex gap-2">
+                        <button v-for="p in state.destinations" :key="p" type="button" :aria-pressed="selected === p"
+                                :class="selected === p ? 'btn-primary' : 'btn-secondary'" @click="picked = p">
+                            {{ t('onboarding.platform.' + p) }}
+                        </button>
+                    </div>
+                    <p v-if="bot && selected !== bot.platform" class="text-sm muted">{{ t('slack.switch') }}</p>
+                </div>
+                <SlackAccountLink v-if="selected === 'slack'" class="md:col-span-2" :state="state" @changed="load" />
 
                 <!-- The user's own Telegram account (Telegram account mode) -->
                 <section v-if="showAccount" class="card p-5 md:col-span-2">

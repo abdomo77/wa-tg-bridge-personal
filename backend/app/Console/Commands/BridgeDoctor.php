@@ -31,7 +31,7 @@ class BridgeDoctor extends Command
         $destinations = Destinations::available();
         $this->line('  Destinations offered to users: '.(implode(', ', $destinations) ?: 'none (set BRIDGE_DESTINATIONS)'));
         $telegram = in_array('telegram', $destinations, true);
-        $slack = in_array('slack', $destinations, true);
+        $slack = in_array('slack', $destinations, true) && (! $telegram || ! empty(Destinations::slackConfig()['user_token']));
         $account = $telegram && Destinations::telegramMode() === 'account';
         $needsPublicUrl = ($telegram && ! $account) || $slack || ($wa['driver'] ?? 'cloud') !== 'baileys';
         if ($needsPublicUrl) {
@@ -146,7 +146,7 @@ class BridgeDoctor extends Command
 
     private function slack(string $base): void
     {
-        $cfg = config('bridge.slack');
+        $cfg = Destinations::slackConfig();
         $this->check(str_starts_with((string) $cfg['user_token'], 'xoxp-'), 'SLACK_USER_TOKEN is a user token (xoxp-…)', 'Slack app → OAuth & Permissions → User OAuth Token.');
         $this->check(strlen((string) $cfg['signing_secret']) >= 16, 'SLACK_SIGNING_SECRET is set', 'Slack app → Basic Information → Signing Secret.');
         try {

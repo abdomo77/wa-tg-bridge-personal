@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Api\AuthController;
+use App\Http\Controllers\Api\SlackAccountController;
 use App\Http\Controllers\Api\BridgeController;
 use App\Http\Controllers\Api\DashboardController;
 use App\Http\Controllers\Api\MessageController;
@@ -21,6 +22,8 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     Route::post('whatsapp-session/logout', [SettingsController::class, 'whatsappLogout']);
 
     // Onboarding & connections
+    Route::post('slack/account', [SlackAccountController::class, 'store'])->middleware('throttle:verification');
+    Route::delete('slack/account', [SlackAccountController::class, 'destroy']);
     Route::get('bridge', [BridgeController::class, 'state']);
     Route::post('whatsapp/verification', [BridgeController::class, 'startPhoneVerification'])->middleware('throttle:verification');
     Route::delete('whatsapp/{id}', [BridgeController::class, 'removePhone']);
