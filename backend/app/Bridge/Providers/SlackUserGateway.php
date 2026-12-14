@@ -74,9 +74,6 @@ class SlackUserGateway implements TelegramGateway
     {
         $member = $this->memberId($chatId);
         $channel = $this->dmChannel($member);
-        if ($this->config['web_enabled'] ?? false) {
-            return $this->sendViaBrowser($member, $channel, $text);
-        }
         $res = $this->api('chat.postMessage', [
             'channel' => $channel,
             'text' => $this->mentionedText($member, $text),
@@ -93,9 +90,6 @@ class SlackUserGateway implements TelegramGateway
         $channel = $this->dmChannel($member);
         $thread = $this->threadParams($channel);
         $name = $file->filename ?: $this->defaultFilename($kind, $file->mime);
-        if ($this->config['web_enabled'] ?? false) {
-            return $this->sendViaBrowser($member, $channel, $caption ?? '', $file, $name);
-        }
         $size = filesize($file->absolutePath()) ?: (int) $file->size;
 
         $ticket = $this->api('files.getUploadURLExternal', ['filename' => $name, 'length' => $size], form: true);
@@ -228,54 +222,6 @@ class SlackUserGateway implements TelegramGateway
     public function ownsDm(string $member, string $channel): bool
     {
         return $this->dmChannel($member) === $channel;
-    }
-
-    private function sendViaBrowser(string $member, string $channel, string $text, ?DownloadedFile $file = null, ?string $name = null): array
-    {
-        $thread = $this->threadParams($channel)['thread_ts'] ?? null;
-        $secret = (string) ($this->config['web_secret'] ?? '');
-        if (! $thread || strlen($secret) < 32) {
-            throw new ProviderException('slack', 'Select a Slack thread and configure the browser sender', 'slack_web_setup');
-        }
-
-        $me = $this->getWebhookInfo();
-        $bot = $this->userInfo($member);
-        if (! ($bot['is_bot'] ?? false) || empty($me['team_id']) || ($me['user_id'] ?? null) !== $this->selfId()) {
-            throw new ProviderException('slack', 'Slack account or destination mismatch', 'destination_mismatch');
-        }
-        $mention = "<@{$member}>";
-        $text = ltrim($text);
-        $payload = [
-            'team' => $me['team_id'], 'member' => $member, 'name' => $bot['name'],
-            'channel' => $channel, 'thread' => $thread,
-            'text' => str_starts_with($text, $mention) ? ltrim(substr($text, strlen($mention))) : $text,
-        ];
-        if ($file) {
-            if (filesize($file->absolutePath()) > 25 * 1024 * 1024) {
-                throw new ProviderException('slack', 'Slack Web upload exceeds 25 MiB', 'media_too_large');
-            }
-            $payload['file'] = [
-                'name' => basename((string) $name), 'mime' => $file->mime ?: 'application/octet-stream',
-                'data' => base64_encode(file_get_contents($file->absolutePath())),
-            ];
-        }
-
-        // Never fall back to another send after an ambiguous browser response.
-        try {
-            $response = Http::withToken($secret)->withoutRedirecting()->connectTimeout(3)->timeout(70)
-                ->post('http://slack-web:3190/send', $payload);
-        } catch (ConnectionException) {
-            throw new ProviderException('slack', 'Slack browser unavailable or delivery unconfirmed', 'slack_web_unconfirmed');
-        }
-        $ts = $response->json('ts');
-        if (! $response->successful() || ! is_string($ts) || ! preg_match('/^\d{9,11}\.\d{6}$/D', $ts)) {
-            $error = $response->json('error');
-            $busy = $response->status() === 409 && $error === 'busy';
-            $reason = in_array($error, ['busy', 'draft_present', 'login_required', 'wrong_chat', 'invalid_target', 'broadcast_enabled', 'too_large'], true) ? $error : 'unconfirmed';
-            throw new ProviderException('slack', 'Slack Web: '.$reason, 'slack_web_'.$reason, $busy, $busy ? 15 : null);
-        }
-
-        return $this->message(SlackIds::memberToInt($member), $ts);
     }
 
     private function threadKey(string $channel): string
