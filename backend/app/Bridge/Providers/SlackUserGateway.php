@@ -69,10 +69,11 @@ class SlackUserGateway implements TelegramGateway
 
     public function sendMessage(int|string $chatId, string $text, ?int $replyTo = null): array
     {
-        $channel = $this->dmChannel($chatId);
+        $member = $this->memberId($chatId);
+        $channel = $this->dmChannel($member);
         $res = $this->api('chat.postMessage', [
             'channel' => $channel,
-            'text' => mb_substr($this->formatter->toSlack($text), 0, 39000),
+            'text' => $this->mentionedText($member, $text),
             'unfurl_links' => false,
         ]);
 
@@ -81,7 +82,8 @@ class SlackUserGateway implements TelegramGateway
 
     public function sendMedia(int|string $chatId, string $kind, DownloadedFile $file, ?string $caption = null, ?int $replyTo = null): array
     {
-        $channel = $this->dmChannel($chatId);
+        $member = $this->memberId($chatId);
+        $channel = $this->dmChannel($member);
         $name = $file->filename ?: $this->defaultFilename($kind, $file->mime);
         $size = filesize($file->absolutePath()) ?: (int) $file->size;
 
@@ -95,11 +97,11 @@ class SlackUserGateway implements TelegramGateway
         if ($up->failed()) {
             throw new ProviderException('slack', 'Slack upload failed', $up->status() >= 500 ? 'provider_unavailable' : 'slack_error', $up->status() >= 500, 30, $up->status());
         }
-        $this->api('files.completeUploadExternal', array_filter([
+        $this->api('files.completeUploadExternal', [
             'files' => json_encode([['id' => $ticket['file_id'], 'title' => $name]]),
             'channel_id' => $channel,
-            'initial_comment' => $caption !== null && $caption !== '' ? $this->formatter->toSlack($caption) : null,
-        ], fn ($v) => $v !== null), form: true);
+            'initial_comment' => $this->mentionedText($member, $caption ?? ''),
+        ], form: true);
 
         // The share's message ts is not returned synchronously; a time-based id keeps mappings unique.
         return $this->message($chatId, sprintf('%.6f', microtime(true)));
@@ -213,15 +215,29 @@ class SlackUserGateway implements TelegramGateway
 
     public function ownsDm(string $member, string $channel): bool
     {
-        return $this->dmChannel(SlackIds::memberToInt($member)) === $channel;
+        return $this->dmChannel($member) === $channel;
     }
 
-    private function dmChannel(int|string $chatId): string
+    private function mentionedText(string $member, string $text): string
     {
-        $member = is_int($chatId) || ctype_digit((string) $chatId)
+        $mention = "<@{$member}>";
+        $text = ltrim($text);
+        if (str_starts_with($text, $mention)) {
+            $text = ltrim(substr($text, strlen($mention)));
+        }
+
+        return $text === '' ? $mention : mb_substr($mention.' '.$this->formatter->toSlack($text), 0, 39000);
+    }
+
+    private function memberId(int|string $chatId): string
+    {
+        return is_int($chatId) || ctype_digit((string) $chatId)
             ? SlackIds::intToMember((int) $chatId)
             : ($this->findUser((string) $chatId)['id'] ?? throw new ProviderException('slack', 'Slack member not found', 'chat_not_found'));
+    }
 
+    private function dmChannel(string $member): string
+    {
         return Cache::remember('slack:dm:'.($this->config['team_id'] ?? '').':'.$this->selfId().":{$member}", now()->addDay(),
             fn () => (string) $this->api('conversations.open', ['users' => $member, 'return_im' => true])['channel']['id']);
     }
