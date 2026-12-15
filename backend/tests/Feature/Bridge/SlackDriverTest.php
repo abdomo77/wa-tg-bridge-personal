@@ -340,6 +340,72 @@ class SlackDriverTest extends TestCase
         $this->assertSame(['DU0TESTBOTS', '<@U0TESTBOTS> look', 'F0UPLOAD1'], [$done['channel_id'], $done['initial_comment'], json_decode($done['files'], true)[0]['id']]);
     }
 
+    public function test_a_client_session_posts_like_the_slack_app_and_lookups_keep_the_user_token(): void
+    {
+        config(['bridge.slack.client_token' => 'xoxc-client-token', 'bridge.slack.client_cookie' => 'd=xoxd-a%2Fb%2Bc%3D; dbd=v1-signed-abc']);
+        $this->app->forgetInstance(\App\Bridge\Providers\SlackUserGateway::class);
+        $this->bridgedUser('Alice', '201000000001', $this->helperbot, 'helperbot');
+        $this->postWhatsApp([$this->waMessage('201000000001', 'hi', 'wamid.C1')])->assertOk();
+        $this->postWhatsApp([$this->waMessage('201000000001', '', null, ['type' => 'image', 'image' => ['id' => 'MEDIA1', 'mime_type' => 'image/jpeg', 'caption' => 'look']])])->assertOk();
+
+        $requests = collect(Http::recorded())->map(fn ($pair) => $pair[0]);
+        $posts = $requests->filter(fn ($r) => preg_match('#/api/(chat\.postMessage|files\.(getUploadURLExternal|completeUploadExternal))$#', $r->url()));
+        $this->assertCount(3, $posts);
+        foreach ($posts as $r) {
+            $this->assertSame('xoxc-client-token', $r->data()['token']);
+            $this->assertSame(['d=xoxd-a%2Fb%2Bc%3D; dbd=v1-signed-abc'], $r->header('Cookie')); // full cookie header, verbatim
+            $this->assertSame([], $r->header('Authorization'));
+            $this->assertSame(['https://app.slack.com'], $r->header('Origin'));
+            $this->assertTrue($r->isForm());
+        }
+        $post = $this->slackCalls('chat.postMessage')[0];
+        $this->assertSame(['DU0TESTBOTS', '<@U0TESTBOTS> hi', 'false'], [$post['channel'], $post['text'], $post['unfurl_links']]);
+
+        $open = $requests->first(fn ($r) => str_contains($r->url(), 'conversations.open'));
+        $this->assertSame(['Bearer xoxp-test-token'], $open->header('Authorization'));
+        $this->assertSame([], $open->header('Cookie'));
+    }
+
+    public function test_owner_saves_replaces_and_removes_a_client_session_from_the_dashboard(): void
+    {
+        config(['bridge.slack.user_token' => null, 'bridge.slack.signing_secret' => null]);
+        $owner = $this->verifiedUser();
+        $client = ['client_token' => 'xoxc-'.bin2hex(random_bytes(12)), 'client_cookie' => 'd=xoxd-'.bin2hex(random_bytes(8))];
+        $this->actingAs($owner)->putJson('/api/slack/client', ['client_cookie' => 'd=xoxd-x; dbd=v1-y'] + $client)->assertNotFound(); // Slack not linked yet
+        $this->postJson('/api/slack/account', ['user_token' => 'xoxp-'.bin2hex(random_bytes(12)), 'signing_secret' => bin2hex(random_bytes(16))])->assertOk();
+        $owner->refresh(); // the test reuses this model as the request user
+        $this->getJson('/api/bridge')->assertJsonPath('slack_account.client_session', false);
+
+        $this->putJson('/api/slack/client', $client)->assertUnprocessable()->assertJsonValidationErrors('client_cookie'); // "d" alone is refused
+        $this->putJson('/api/slack/client', ['client_token' => 'xoxp-nope'] + $client)->assertUnprocessable()->assertJsonValidationErrors('client_token');
+
+        $dbd = 'v1-signed-'.bin2hex(random_bytes(8));
+        $this->putJson('/api/slack/client', ['client_token' => $client['client_token'], 'client_cookie' => "Cookie: b=1; {$client['client_cookie']}; x=2; dbd={$dbd}"])->assertOk();
+        $account = $owner->refresh()->slack_account;
+        $this->assertSame([$client['client_token'], "{$client['client_cookie']}; dbd={$dbd}"], [$account['client_token'], $account['client_cookie']]);
+        $state = $this->getJson('/api/bridge')->assertJsonPath('slack_account.client_session', true);
+        foreach ([$client['client_token'], $dbd] as $secret) {
+            $this->assertStringNotContainsString($secret, $owner->getRawOriginal('slack_account'));
+            $this->assertStringNotContainsString($secret, $state->getContent());
+            $this->assertStringNotContainsString($secret, $this->getJson('/api/settings/export')->getContent());
+        }
+
+        $id = $this->postJson('/api/telegram/bots', ['platform' => 'slack', 'username' => 'HelperBot'])->assertCreated()->json('bot.id');
+        $this->postJson("/api/telegram/bots/{$id}/test")->assertOk();
+        $post = collect(Http::recorded())->map(fn ($pair) => $pair[0])->last(fn ($r) => str_ends_with($r->url(), '/chat.postMessage'));
+        $this->assertSame([$client['client_token'], ["{$client['client_cookie']}; dbd={$dbd}"]], [$post->data()['token'], $post->header('Cookie')]);
+
+        // A session of another member is refused and the saved one is kept.
+        $this->providerOverrides['slack'] = fn ($r) => str_ends_with($r->url(), '/auth.test') && ($r->data()['token'] ?? '') === 'xoxc-other'
+            ? Http::response(['ok' => true, 'user_id' => 'U0SOMEONE', 'team_id' => 'T0TEAM']) : null;
+        $this->putJson('/api/slack/client', ['client_token' => 'xoxc-other', 'client_cookie' => "d=xoxd-o; dbd={$dbd}"])->assertUnprocessable()->assertJsonValidationErrors('client_token');
+        $this->assertSame($client['client_token'], $owner->refresh()->slack_account['client_token']);
+
+        $this->deleteJson('/api/slack/client')->assertOk();
+        $this->assertArrayNotHasKey('client_token', $owner->refresh()->slack_account);
+        $this->getJson('/api/bridge')->assertJsonPath('slack_account.client_session', false)->assertJsonPath('slack_account.workspace', 'Demo workspace');
+    }
+
     public function test_a_pin_for_another_dm_is_not_used_for_captionless_uploads(): void
     {
         config(['bridge.slack.pinned_thread_channel_id' => 'DOTHER', 'bridge.slack.pinned_thread_ts' => '1765000000.000001']);

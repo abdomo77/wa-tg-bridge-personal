@@ -35,6 +35,15 @@ export default {
         events: 'After connecting, enable Event Subscriptions in Slack. Set the Request URL below, add message.im under user events, then save.',
         https: 'Slack replies require a public HTTPS address pointing to',
         confirm: 'Disconnect Slack and remove its saved credentials and bot from this bridge? Revoke access separately in Slack.',
+        client: {
+            title: 'Send like the Slack app (optional)', on: 'On', off: 'Off',
+            explain: 'Messages sent with the app token are marked as coming from an app, and some AI agents ignore them. Add the session of a browser signed in to Slack with the same account, and the bridge posts messages and files as if you typed them in Slack.',
+            step1: 'Open app.slack.com in Chrome with the same Slack account and open your workspace.',
+            step2: 'Open DevTools → Console and run this line. Copy the result that starts with xoxc-.',
+            step3: 'In DevTools → Network, right-click any request to /api/… → Copy → Copy as cURL. From the cookie part, copy d=xoxd-… and dbd=… and paste them together, e.g. d=xoxd-…; dbd=v1-signed-…',
+            warning: 'These values give full access to your Slack account. Keep them private and do not sign out of that browser: signing out or changing your password ends the session, and you must paste new values.',
+            save: 'Save session', replace: 'Replace session', remove: 'Remove session',
+        },
     },
     pairing: { waQrRefreshing: 'Generating a new QR…', waQrAuto: 'The QR refreshes automatically. Keep this page open and scan the current code.', waSession: 'WhatsApp session (WhatsApp Web)', waScan: 'On the bridge phone: WhatsApp → Linked devices → Link a device, then scan this code.', waConnected: 'Connected as', waState: 'State', waUnlink: 'Unlink this number', waUnlinkConfirm: 'Unlink the bridge number? Forwarding stops until a new QR is scanned.', waServiceDown: 'baileys-service is not reachable. Start it (npm start).', waWarning: 'Unofficial WhatsApp Web connection: against WhatsApp Terms, the number may be banned. Use a dedicated number.' },
 };

@@ -49,6 +49,8 @@ The bridge processes messages and attachments locally and forwards them to the s
 
 The default setup uses Telegram account mode. Optional Slack, Telegram Bot API and WhatsApp Cloud API integrations require additional provider settings and publicly reachable HTTPS webhook endpoints. See `backend/.env.example` for the configuration names. Keep the dashboard and local Node port private. Restart the services after changing settings.
 
+To post to Slack like the Slack app (some agents ignore app-attributed messages), save a client session in **Connections → Slack**, or set `SLACK_CLIENT_TOKEN` (`xoxc-…`) and `SLACK_CLIENT_COOKIE` in `backend/.env`. The cookie needs both `d` and `dbd` and contains a space, so quote it: `SLACK_CLIENT_COOKIE="d=xoxd-…; dbd=v1-signed-…"`. The README explains where to copy them. Run `php artisan bridge:doctor` to check the session.
+
 ## Tests
 
 From the repository root after installation, run `npm --prefix baileys-service test`, `npm --prefix backend run build` and `(cd backend && php artisan test)`. Provider tests use simulated responses.
