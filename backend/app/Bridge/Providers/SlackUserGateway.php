@@ -25,6 +25,11 @@ use Illuminate\Support\Str;
  *  - chat id / bot id: the destination bot's member id (U…), base36-encoded;
  *  - message_id: the Slack message ts without its dot.
  * Automated tests run this class against Http::fake(); live use needs a real workspace and token.
+ *
+ * Messages posted through the Web API with an app token carry the app's attribution, and some agents never
+ * receive or ignore them. When a Slack client session is configured (client_token xoxc- + the "d" and "dbd"
+ * cookies of the same member), messages and files are POSTED with it instead, exactly like the Slack app does; everything else
+ * (lookups, DMs, downloads, events) keeps using the user token.
  */
 class SlackUserGateway implements TelegramGateway
 {
@@ -36,12 +41,39 @@ class SlackUserGateway implements TelegramGateway
             ->withToken((string) $this->config['user_token'])->acceptJson()->timeout(30)->connectTimeout(5);
     }
 
+    /** True when a Slack client session (xoxc- token + session cookies) is configured for posting. */
+    public function usesClientSession(): bool
+    {
+        return str_starts_with((string) ($this->config['client_token'] ?? ''), 'xoxc-') && (string) ($this->config['client_cookie'] ?? '') !== '';
+    }
+
+    /** The Slack client sends its token in the form body and its session cookies in the Cookie header. */
+    private function clientPost(string $method, array $params): Response
+    {
+        // The session needs the "d" cookie AND Slack's device cookie "dbd"; "d" alone is answered with HTTP 403.
+        // client_cookie holds the whole Cookie header the browser sends (e.g. "d=xoxd-…; dbd=v1-signed-…"), used
+        // verbatim; a bare "d" value is still accepted for backward compatibility.
+        $cookie = trim((string) $this->config['client_cookie']);
+        if (! str_contains($cookie, '=')) {
+            $cookie = 'd='.$cookie;
+        }
+        $params = array_map(fn ($v) => is_bool($v) ? ($v ? 'true' : 'false') : $v, $params);
+
+        return Http::baseUrl(rtrim((string) $this->config['api_url'], '/'))
+            // Without the web client's Origin, Slack answers a cookie session with a bare HTTP 403.
+            ->withHeaders(['Cookie' => $cookie, 'Origin' => 'https://app.slack.com'])
+            ->withUserAgent('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36')
+            ->acceptJson()->timeout(30)->connectTimeout(5)
+            ->asForm()->post('/'.$method, ['token' => (string) $this->config['client_token']] + $params);
+    }
+
     /** Runs a Web API call. Slack answers HTTP 200 with ok=false for most errors. */
-    private function api(string $method, array $params = [], bool $form = false, bool $get = false): array
+    private function api(string $method, array $params = [], bool $form = false, bool $get = false, bool $post = false): array
     {
         try {
             /** @var Response $res */
             $res = match (true) {
+                $post && $this->usesClientSession() => $this->clientPost($method, $params),
                 $get => $this->http()->get('/'.$method, $params),
                 $form => $this->http()->asForm()->post('/'.$method, $params),
                 default => $this->http()->asJson()->post('/'.$method, $params),
@@ -79,7 +111,7 @@ class SlackUserGateway implements TelegramGateway
             'text' => $this->mentionedText($member, $text),
             'unfurl_links' => false,
             ...$this->threadParams($channel),
-        ]);
+        ], post: true);
 
         return $this->message($chatId, (string) $res['ts']);
     }
@@ -92,7 +124,7 @@ class SlackUserGateway implements TelegramGateway
         $name = $file->filename ?: $this->defaultFilename($kind, $file->mime);
         $size = filesize($file->absolutePath()) ?: (int) $file->size;
 
-        $ticket = $this->api('files.getUploadURLExternal', ['filename' => $name, 'length' => $size], form: true);
+        $ticket = $this->api('files.getUploadURLExternal', ['filename' => $name, 'length' => $size], form: true, post: true);
         try {
             $up = Http::timeout(120)->withBody(fopen($file->absolutePath(), 'r'), $file->mime ?? 'application/octet-stream')
                 ->post((string) $ticket['upload_url']);
@@ -107,7 +139,7 @@ class SlackUserGateway implements TelegramGateway
             'channel_id' => $channel,
             ...$thread,
             'initial_comment' => $this->mentionedText($member, $caption ?? ''),
-        ], form: true);
+        ], form: true, post: true);
 
         // The share's message ts is not returned synchronously; a time-based id keeps mappings unique.
         return $this->message($chatId, sprintf('%.6f', microtime(true)));
@@ -176,6 +208,12 @@ class SlackUserGateway implements TelegramGateway
     public function getWebhookInfo(): array
     {
         return $this->api('auth.test');
+    }
+
+    /** auth.test through the client session, to check it is alive and belongs to the same member. */
+    public function clientAuthTest(): array
+    {
+        return $this->api('auth.test', post: true);
     }
 
     /* --------------------------------------------------------------------- */

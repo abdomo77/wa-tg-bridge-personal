@@ -84,6 +84,12 @@ return [
     'slack' => [
         'api_url' => env('SLACK_API_URL', 'https://slack.com/api'),
         'user_token' => env('SLACK_USER_TOKEN'),
+        // Optional Slack client session of the SAME member: the xoxc- token and the "d" + "dbd" cookies of a browser
+        // signed in to the workspace (e.g. "d=xoxd-…; dbd=v1-signed-…"). When set, messages are posted with it, so
+        // they look typed in the Slack app (no app attribution) and agents that ignore API messages answer them.
+        // It expires when that browser signs out. The dashboard stores its own copy; these are the env fallback.
+        'client_token' => env('SLACK_CLIENT_TOKEN'),
+        'client_cookie' => env('SLACK_CLIENT_COOKIE'),
         'signing_secret' => env('SLACK_SIGNING_SECRET'),
         'user_id' => env('SLACK_USER_ID'), // optional: the bridge member's id; resolved with auth.test when empty
         'pinned_thread_channel_id' => env('SLACK_THREAD_PIN_CHANNEL_ID'),

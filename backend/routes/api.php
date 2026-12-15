@@ -24,6 +24,8 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     // Onboarding & connections
     Route::post('slack/account', [SlackAccountController::class, 'store'])->middleware('throttle:verification');
     Route::delete('slack/account', [SlackAccountController::class, 'destroy']);
+    Route::put('slack/client', [SlackAccountController::class, 'storeClient'])->middleware('throttle:verification');
+    Route::delete('slack/client', [SlackAccountController::class, 'destroyClient']);
     Route::get('bridge', [BridgeController::class, 'state']);
     Route::post('whatsapp/verification', [BridgeController::class, 'startPhoneVerification'])->middleware('throttle:verification');
     Route::delete('whatsapp/{id}', [BridgeController::class, 'removePhone']);

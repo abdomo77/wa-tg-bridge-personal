@@ -149,11 +149,26 @@ class BridgeDoctor extends Command
         $cfg = Destinations::slackConfig();
         $this->check(str_starts_with((string) $cfg['user_token'], 'xoxp-'), 'SLACK_USER_TOKEN is a user token (xoxp-…)', 'Slack app → OAuth & Permissions → User OAuth Token.');
         $this->check(strlen((string) $cfg['signing_secret']) >= 16, 'SLACK_SIGNING_SECRET is set', 'Slack app → Basic Information → Signing Secret.');
+        $me = [];
         try {
             $me = Destinations::slack()->getWebhookInfo();
             $this->check(true, 'Token works: member '.($me['user'] ?? '?').' ('.($me['user_id'] ?? '?').') in workspace '.($me['team'] ?? '?'));
         } catch (\Throwable $e) {
             $this->check(false, 'Token accepted by Slack (auth.test)', $e->getMessage());
+        }
+        if (! empty($cfg['client_token']) || ! empty($cfg['client_cookie'])) {
+            $gateway = Destinations::slack();
+            $this->check($gateway->usesClientSession(), 'Slack client token (xoxc-…) and cookie are both set', 'Save both from the dashboard (Connections → Slack), or leave both empty.');
+            if ($gateway->usesClientSession()) {
+                try {
+                    $client = $gateway->clientAuthTest();
+                    $this->check(($client['user_id'] ?? null) === ($me['user_id'] ?? null), 'Client session works and is the same member ('.($client['user_id'] ?? '?').')', 'The client token must belong to the member of the user token.');
+                } catch (\Throwable $e) {
+                    $this->check(false, 'Client session accepted by Slack (auth.test)', $e->getMessage().' — it may have expired: copy the token and cookie again.');
+                }
+            }
+        } else {
+            $this->line('  ! No Slack client session: messages carry the app attribution; some agents ignore them.');
         }
         $this->line('Slack app → Event Subscriptions (set manually):');
         $this->line("  Request URL          : {$base}/webhooks/slack");
