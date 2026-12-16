@@ -6,6 +6,7 @@ use App\Http\Controllers\Api\BridgeController;
 use App\Http\Controllers\Api\DashboardController;
 use App\Http\Controllers\Api\MessageController;
 use App\Http\Controllers\Api\SettingsController;
+use App\Http\Controllers\Api\SignalAccountController;
 use App\Http\Controllers\Api\TelegramAccountController;
 use Illuminate\Support\Facades\Route;
 
@@ -30,6 +31,9 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     Route::get('telegram/account', [TelegramAccountController::class, 'show']);
     Route::post('telegram/account/login/{step}', [TelegramAccountController::class, 'login'])->middleware('throttle:telegram-login');
     Route::delete('telegram/account', [TelegramAccountController::class, 'destroy']);
+    Route::get('signal/account', [SignalAccountController::class, 'show']);
+    Route::post('signal/account/link', [SignalAccountController::class, 'link'])->middleware('throttle:telegram-login');
+    Route::delete('signal/account', [SignalAccountController::class, 'destroy']);
     Route::post('telegram/bots', [BridgeController::class, 'addBot'])->middleware('throttle:verification');
     Route::get('telegram/bots/{id}', [BridgeController::class, 'showBot']);
     Route::post('telegram/bots/{id}/token', [BridgeController::class, 'verifyBotToken'])->middleware('throttle:verification');

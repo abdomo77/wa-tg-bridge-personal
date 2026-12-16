@@ -13,6 +13,7 @@ import Alert from '@/components/Alert.vue';
 import EmptyState from '@/components/EmptyState.vue';
 import SlackAccountLink from '@/components/SlackAccountLink.vue';
 import TelegramAccountLink from '@/components/TelegramAccountLink.vue';
+import SignalAccountLink from '@/components/SignalAccountLink.vue';
 
 const { t, te, locale } = useI18n();
 const router = useRouter();
@@ -28,6 +29,8 @@ const tgAccount = computed(() => state.value?.telegram_account ?? null);
 const picked = ref<Platform | null>(null);
 const selected = computed(() => picked.value ?? bot.value?.platform ?? (state.value?.slack_account ? 'slack' : state.value?.destinations[0]));
 const showAccount = computed(() => selected.value === 'telegram' && state.value?.telegram_mode === 'account');
+const signal = computed(() => state.value?.signal_account ?? null);
+const showSignal = computed(() => selected.value === 'signal' || (!!signal.value && bot.value?.platform === 'signal'));
 const setup = computed(() => ({ path: '/setup', query: { platform: selected.value } }));
 
 async function load() {
@@ -76,11 +79,11 @@ onUnmounted(() => stop());
                 <!-- Telegram -->
                 <section class="card p-5">
                     <div class="flex items-center justify-between">
-                        <h2 class="text-sm font-medium">{{ bot?.platform === 'slack' ? t('connections.slackBot') : !bot && state.destinations.includes('slack') ? state.destinations.map(p => t('onboarding.platform.' + p)).join(' / ') : t('connections.telegram') }}</h2>
+                        <h2 class="text-sm font-medium">{{ bot?.platform === 'signal' ? t('connections.signalDest') : bot?.platform === 'slack' ? t('connections.slackBot') : !bot && state.destinations.includes('slack') ? state.destinations.map(p => t('onboarding.platform.' + p)).join(' / ') : t('connections.telegram') }}</h2>
                         <StatusBadge v-if="conn" :status="conn.status" :pulse="conn.status === 'active'" />
                     </div>
                     <template v-if="bot">
-                        <p class="mt-3 font-mono text-lg" dir="ltr">{{ bot.platform === 'slack' ? bot.username : '@' + bot.username }}</p>
+                        <p class="mt-3 font-mono text-lg" dir="ltr">{{ bot.platform === 'telegram' ? '@' + bot.username : bot.username }}</p>
                         <dl class="mt-4 space-y-2 text-sm">
                             <div class="flex justify-between"><dt class="muted">{{ t('connections.health') }}</dt><dd><StatusBadge :status="bot.health_status" /></dd></div>
                             <div class="flex justify-between"><dt class="muted">{{ t('connections.lastSeen') }}</dt><dd>{{ relativeTime(bot.last_seen_at, locale) }}</dd></div>
@@ -128,6 +131,24 @@ onUnmounted(() => stop());
                     <template v-else>
                         <Alert v-if="tgAccount?.status === 'revoked'" tone="warning" class="mt-3">{{ t('connections.tgRevoked') }}</Alert>
                         <div class="mt-4"><TelegramAccountLink @linked="load" /></div>
+                    </template>
+                </section>
+
+                <!-- The owner's own Signal account (Signal destination) -->
+                <section v-if="showSignal" class="card p-5 md:col-span-2">
+                    <div class="flex items-center justify-between">
+                        <h2 class="text-sm font-medium">{{ t('connections.signalAccount') }}</h2>
+                        <StatusBadge :status="signal?.status === 'active' ? 'active' : signal && signal.status !== 'pending' ? 'failed' : 'pending'" />
+                    </div>
+                    <template v-if="signal?.status === 'active'">
+                        <p class="mt-3 text-sm">{{ t('signalAccount.linkedAs') }}
+                            <bdi dir="ltr" class="font-mono">{{ signal.number ?? 'Signal' }}</bdi></p>
+                        <button class="btn-ghost mt-4 text-red-600" :disabled="busy"
+                                @click="act(() => api.delete('/signal/account'), t('signalAccount.unlinkConfirm'))">{{ t('signalAccount.unlink') }}</button>
+                    </template>
+                    <template v-else>
+                        <Alert v-if="signal?.status === 'revoked'" tone="warning" class="mt-3">{{ t('signalAccount.revoked') }}</Alert>
+                        <div class="mt-4"><SignalAccountLink :failed="signal?.status === 'revoked' ? null : signal?.last_error" @linked="load" /></div>
                     </template>
                 </section>
             </div>

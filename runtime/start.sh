@@ -22,6 +22,14 @@ if ! grep -q '^TG_API_ID=$' /state/service.env; then
 else
     export BRIDGE_DESTINATIONS=slack
 fi
+# Signal: the owner links their own account by QR. signal-cli keeps its keys in /state/signal and listens on
+# 127.0.0.1 only (its HTTP API has no authentication). Off where the image has no signal-cli (arm64).
+if [[ -x /usr/local/bin/signal-cli ]] && ! grep -q '^BRIDGE_SIGNAL_ENABLED=false' .env && [[ ${BRIDGE_SIGNAL_ENABLED:-true} != false ]]; then
+    export BRIDGE_SIGNAL_ENABLED=true SIGNAL_CLI_URL=http://127.0.0.1:8091 SIGNAL_DATA_DIR=/state/signal
+    mkdir -p /state/signal
+else
+    export BRIDGE_SIGNAL_ENABLED=false
+fi
 trap 'exit 0' TERM INT
 trap 'kill $(jobs -pr) 2>/dev/null || true; wait || true' EXIT
 php-fpm -F &
@@ -29,5 +37,13 @@ caddy run --config /app/runtime/Caddyfile --adapter caddyfile &
 php artisan queue:work --sleep=1 --timeout=75 &
 php artisan schedule:work &
 (cd ../baileys-service && exec node --env-file=/state/service.env src/index.js) &
+if [[ $BRIDGE_SIGNAL_ENABLED == true ]]; then
+    signal-cli --config /state/signal --trust-new-identities always daemon --http 127.0.0.1:8091 \
+        --receive-mode on-start --no-receive-stdout --ignore-stories --ignore-avatars --ignore-stickers &
+    # Replies from the Signal destination (reconnects by itself while signal-cli starts).
+    php artisan bridge:signal-listen &
+    # Waiting for a QR scan takes up to 85 s: a worker of its own keeps forwarding moving meanwhile.
+    php artisan queue:work --queue=signal-link --sleep=1 --timeout=90 --tries=1 &
+fi
 wait -n || exit 1
 exit 1

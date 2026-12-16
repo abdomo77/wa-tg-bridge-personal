@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Bridge\Services\ConnectionManager;
+use App\Bridge\Services\SignalAccountManager;
 use App\Bridge\Services\TelegramAccountManager;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\UserResource;
@@ -74,6 +75,7 @@ class SettingsController extends Controller
             'whatsapp_identities' => $user->whatsappIdentities()->get(['phone_e164', 'verified_at', 'created_at']),
             'telegram_bots' => $user->telegramBots()->get(['platform', 'username', 'telegram_id', 'status', 'verified_at', 'created_at']),
             'telegram_account' => $user->telegramAccount?->only(['username', 'display_name', 'status', 'consented_at', 'created_at']),
+            'signal_account' => $user->signalAccount?->only(['number', 'status', 'consented_at', 'created_at']),
             'connections' => $user->connections()->get(['id', 'status', 'version', 'activated_at', 'disconnected_at']),
             'messages' => $user->messageEvents()->latest('id')->limit(5000)->get()
                 ->map(fn ($e) => [
@@ -90,6 +92,10 @@ class SettingsController extends Controller
         // End the user's Telegram session (it disappears from their Devices) before the encrypted copy is deleted.
         if ($user->telegramAccount) {
             app(TelegramAccountManager::class)->unlink($user->telegramAccount, $user, 'account_deleted');
+        }
+        // Same for Signal: its keys are deleted from /state/signal.
+        if ($user->signalAccount) {
+            app(SignalAccountManager::class)->unlink($user->signalAccount, $user, 'account_deleted');
         }
         // Log out first: logout() cycles the remember token and would re-save a deleted user.
         Auth::guard('web')->logout();

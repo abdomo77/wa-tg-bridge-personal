@@ -5,6 +5,7 @@ namespace App\Bridge\Services;
 use App\Bridge\Contracts\TelegramGateway;
 use App\Bridge\Support\Destinations;
 use App\Bridge\Support\ProviderException;
+use App\Bridge\Support\SignalIds;
 use App\Enums\BotStatus;
 use App\Models\AuditLog;
 use App\Models\BridgeConnection;
@@ -31,7 +32,7 @@ class BotVerification
     public function __construct(private readonly TelegramGateway $telegram) {}
 
     /**
-     * @param  string  $platform  telegram|slack: where the user wants their messages to go
+     * @param  string  $platform  telegram|slack|signal: where the user wants their messages to go
      * @return array{bot: TelegramBot, code: ?string, probe_error: ?string}
      */
     public function start(User $user, string $username, ?string $platform = null): array
@@ -43,6 +44,9 @@ class BotVerification
         }
         if ($platform === Destinations::SLACK) {
             return $this->startForSlack($user, $username);
+        }
+        if ($platform === Destinations::SIGNAL) {
+            return $this->startForSignal($user, $username);
         }
         if (! preg_match('/^[A-Za-z][A-Za-z0-9_]{3,30}bot$/i', $username)) {
             throw ValidationException::withMessages(['username' => __('bridge.invalid_bot_username')]);
@@ -141,6 +145,44 @@ class BotVerification
         $bot->forceFill(['platform' => Destinations::SLACK, 'telegram_account_id' => null]);
         $bot = DB::transaction(fn () => $this->markVerified($bot, (int) $chat['id'], 'slack'));
         AuditLog::record('slack.bot_linked', $user, $bot, ['username' => $bot->username]);
+
+        return ['bot' => $bot, 'code' => null, 'probe_error' => $bot->status === BotStatus::Verified ? null : $bot->last_error];
+    }
+
+    /**
+     * Signal mode: the owner's OWN Signal account writes to the number or username like any person would, so (as
+     * in account mode) no ownership proof is needed. The input is resolved to the account's immutable ACI: only
+     * that ACI is ever written to or read back.
+     *
+     * @return array{bot: TelegramBot, code: null, probe_error: ?string}
+     */
+    private function startForSignal(User $user, string $input): array
+    {
+        $account = $user->signalAccount()->first();
+        if (! $account?->isActive()) {
+            throw ValidationException::withMessages(['username' => __('bridge.signal_account_required')]);
+        }
+        $recipient = SignalIds::parseRecipient($input);
+        if (! $recipient) {
+            throw ValidationException::withMessages(['username' => __('bridge.invalid_signal_recipient')]);
+        }
+        try {
+            $chat = Destinations::signal($account)->getChat($recipient['value']);
+        } catch (ProviderException $e) {
+            throw ValidationException::withMessages(['username' => $e->errorCode === 'chat_not_found'
+                ? __('bridge.signal_recipient_not_found') : __('bridge.signal_unavailable')]);
+        }
+        if ($chat['aci'] === strtolower((string) $account->aci)) {
+            throw ValidationException::withMessages(['username' => __('bridge.signal_cannot_be_self')]);
+        }
+        $bot = TelegramBot::query()->firstOrCreate(
+            ['user_id' => $user->id, 'username' => $recipient['value'], 'status' => BotStatus::Pending],
+            ['platform' => Destinations::SIGNAL, 'signal_account_id' => $account->id],
+        );
+        $bot->forceFill(['platform' => Destinations::SIGNAL, 'telegram_account_id' => null,
+            'signal_account_id' => $account->id, 'signal_aci' => $chat['aci']]);
+        $bot = DB::transaction(fn () => $this->markVerified($bot, (int) $chat['id'], 'signal'));
+        AuditLog::record('signal.destination_linked', $user, $bot, ['recipient_type' => $recipient['type']]);
 
         return ['bot' => $bot, 'code' => null, 'probe_error' => $bot->status === BotStatus::Verified ? null : $bot->last_error];
     }

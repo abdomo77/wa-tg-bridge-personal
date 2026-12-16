@@ -46,6 +46,11 @@ class TelegramBot extends Model
         return $this->belongsTo(TelegramAccount::class);
     }
 
+    public function signalAccount(): BelongsTo
+    {
+        return $this->belongsTo(SignalAccount::class);
+    }
+
     /** Unique key of this destination while a bridge to it is live (see Destinations). */
     public function routeKey(): string
     {
@@ -57,6 +62,7 @@ class TelegramBot extends Model
     {
         return match (true) {
             $space === 'slack' => $query->where('platform', 'slack'),
+            str_starts_with($space, 'signal:') => $query->where('platform', 'signal')->where('signal_account_id', (int) substr($space, 7)),
             str_starts_with($space, 'tg:') => $query->where('platform', 'telegram')->where('telegram_account_id', (int) substr($space, 3)),
             default => $query->where('platform', 'telegram')->whereNull('telegram_account_id'),
         };
@@ -73,6 +79,9 @@ class TelegramBot extends Model
      */
     public function address(): int|string
     {
+        if ($this->platform === 'signal') {
+            return (string) $this->signal_aci; // the destination's ACI; telegram_id is its hash (SignalIds)
+        }
         if ($this->platform === 'slack') {
             return (int) $this->telegram_id; // encoded Slack member id (SlackIds)
         }

@@ -48,6 +48,21 @@ bash <(curl -fsSL https://raw.githubusercontent.com/abdomo77/wa-tg-bridge-person
 5. في الجسر اختار **أكمل الإعداد** واكتب اسم البوت أو معرّف العضو، واختبره وفعّل التحويل. الاختبار بيبعت `@bot Hi` من حسابك. ردود البوت في المحادثة الخاصة دي ممكن توصل واتساب حتى لو بدأت الكلام من Slack.
 6. لتغيير مسار شغّال اختار الوجهة الجديدة واضغط **تغيير الوجهة** ثم اختبر وفعّل. لفصل حسابك اضغط **فصل Slack** وألغِ صلاحيات التطبيق من Slack. لو بدأت بـ Slack بس، تقدر تضيف تيليجرام لاحقًا بأمر `bash start.sh --telegram` من مجلد المشروع.
 
+### ربط Signal بحسابك
+
+تقدر تخلّي رسايلك توصل لأي رقم أو username على **Signal**، زي AI agent، **من حساب Signal بتاعك إنت**. الرد بيرجعلك على واتساب. مش محتاج أي مفاتيح أو إعداد وقت التثبيت.
+
+1. من **نظرة عامة ← أكمل الإعداد** اختار **Signal**، ووافق واضغط **اعرض الـ QR**.
+2. على موبايلك افتح Signal ← **Settings ← Linked devices ← Link new device** وامسح الكود. حسابك بيفضل شغّال على موبايلك عادي.
+3. اكتب رقم الجهة بكود الدولة (`+20…`) أو الـ username بتاعها (`name.01`)، واختبر وفعّل. الجسر بيبعت `Hi` من حسابك، وأي رد خلال دقيقتين بيأكد التوصيل.
+
+- الجهة بتتحوّل وقت الربط لمعرّف ثابت (ACI). الجسر مش بيقرا غير رسايلها المباشرة، وبيرمي رسايل الصحاب والجروبات واللي بتكتبه من موبايلك قبل ما تتحفظ. النص والصور والفيديو والصوت والملفات والـ quote والـ reactions بتتنقل في الاتجاهين.
+- signal-cli شغّال جوّه نفس الكونتينر على `127.0.0.1` بس، لأن الـ API بتاعه **ملوش أي authentication**. ما تفتحش البورت `8091` لبره. مفاتيح حسابك محفوظة في وحدة التخزين تحت `/state/signal`، فاحميها زي الباسورد.
+- signal-cli بينزّل مرفقات كل الرسايل اللي بتوصل لحسابك، والجسر بيمسح أي مرفق عدّى عليه 72 ساعة.
+- **Signal متاح على السيرفرات وأجهزة Intel/AMD (x86-64) بس.** signal-cli معندوش نسخة Linux لمعالجات ARM (زي Mac بـ Apple Silicon)، فالاختيار بيستخبى هناك. لإخفائه في أي مكان، حط `BRIDGE_SIGNAL_ENABLED=false`.
+- Signal بيشيل الأجهزة المربوطة لو الموبايل مفتحش Signal حوالي 30 يوم. لو الجهاز اتشال، التحويل بيقف وبيوصلك تنبيه على واتساب تربطه تاني. **فك ربط Signal** من **الاتصالات** بيمسح المفاتيح، وبعدها شيل الجهاز من Linked devices على موبايلك.
+- حدّث الجسر كل شهرين أو تلاتة (نفس أمر التثبيت)، لأن Signal بيقفل إصدارات signal-cli القديمة.
+
 ### على جهازك بدل السيرفر
 
 ثبّت وافتح [Docker Desktop](https://www.docker.com/products/docker-desktop/)، ونزّل [ملف ZIP](https://github.com/abdomo77/wa-tg-bridge-personal/archive/refs/heads/personal.zip) وفك الضغط. على Windows افتح `Start.cmd`، وعلى Mac افتح `Start.command` أو شغّل `bash start.sh` في المجلد. على Linux شغّل `bash start.sh`. لو اتسألت عن الدومين اضغط Enter من غير كتابة. افتح [لوحة التحكم المحلية](http://127.0.0.1:8000). لازم جهازك وDocker يفضلوا شغالين.
@@ -107,6 +122,21 @@ Slack replies require a public HTTPS endpoint. **Slack only** skips Telegram cre
 4. In Slack enable **Event Subscriptions**. Paste the dashboard’s webhook URL into **Request URL** and wait for **Verified**. Add `message.im` under **Subscribe to events on behalf of users**, save, and reinstall as yourself if prompted.
 5. Choose **Finish setup**, enter the bot name or member ID, test and activate. The test sends `@bot Hi` from your Slack account. Replies from the selected bot in this DM can reach WhatsApp even if you started the conversation in Slack.
 6. To switch an existing route, select the new account tab, choose **Change destination**, then test and activate. To disconnect, choose **Unlink Slack** and revoke access in Slack. If you started with Slack only, run `bash start.sh --telegram` in the project directory to add Telegram later.
+
+### Connect your own Signal account
+
+Your messages can also go to any **Signal** number or username, such as an AI agent, **from your own Signal account**. Replies come back on WhatsApp. No keys or installer settings are needed.
+
+1. Choose **Overview → Finish setup → Signal**, give consent and click **Show QR code**.
+2. On your phone open Signal → **Settings → Linked devices → Link new device** and scan the code. Your account keeps working on your phone.
+3. Enter the contact's number with its country code (`+20…`) or its username (`name.01`), then test and activate. The test sends `Hi` from your account; any reply within 2 minutes confirms delivery.
+
+- The contact is resolved to its permanent Signal ID (ACI) once. Only its direct messages are read. Messages from friends, groups and what you type on your phone are dropped before anything is stored. Text, photos, video, audio, files, quotes and reactions travel both ways.
+- signal-cli runs inside the same container on `127.0.0.1` only, because its API has **no authentication**. Never publish port `8091`. Your account keys live in the Docker volume under `/state/signal`; protect it like a password.
+- signal-cli downloads the attachments of every message your account receives. The bridge deletes them after 72 hours.
+- **Signal is available on servers and Intel/AMD (x86-64) computers only.** signal-cli has no Linux build for ARM (for example Apple Silicon Macs), so the option is hidden there. Set `BRIDGE_SIGNAL_ENABLED=false` to hide it anywhere.
+- Signal removes linked devices when the phone has not opened Signal for about 30 days. If that happens, forwarding pauses and WhatsApp tells you to link again. **Unlink Signal** under **Connections** deletes the keys; also remove the device from Linked devices on your phone.
+- Update the bridge every two or three months (run the install command again): Signal stops accepting old signal-cli versions.
 
 ### Run on your computer instead
 

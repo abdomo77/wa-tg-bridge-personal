@@ -49,6 +49,11 @@ class User extends Authenticatable
         return $this->hasOne(TelegramAccount::class);
     }
 
+    public function signalAccount(): HasOne
+    {
+        return $this->hasOne(SignalAccount::class);
+    }
+
     public function connections(): HasMany
     {
         return $this->hasMany(BridgeConnection::class);

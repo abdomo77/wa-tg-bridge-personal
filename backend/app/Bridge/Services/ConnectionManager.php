@@ -31,6 +31,7 @@ class ConnectionManager
         $this->ensure($bot->test_passed_at !== null, 'telegram_bot', 'connection_test_required');
         $this->ensure(Destinations::enabled($bot->platform), 'telegram_bot', 'destination_disabled');
         $this->ensure(! $bot->telegram_account_id || $bot->telegramAccount?->isActive(), 'telegram_bot', 'telegram_account_required');
+        $this->ensure($bot->platform !== Destinations::SIGNAL || $bot->signalAccount?->isActive(), 'telegram_bot', 'signal_account_required');
         $this->ensure($user->transfer_consent_at !== null, 'consent', 'consent_required');
 
         return Cache::lock("user-connection:{$user->id}", 10)->block(5, function () use ($user, $bot, $identity, $actor) {
@@ -86,6 +87,7 @@ class ConnectionManager
         $this->ensure($conn->status === ConnectionStatus::Paused, 'connection', 'connection_not_paused');
         $bot = $conn->telegramBot;
         $this->ensure(! $bot?->telegram_account_id || $bot->telegramAccount?->isActive(), 'telegram_bot', 'telegram_account_required');
+        $this->ensure($bot?->platform !== Destinations::SIGNAL || $bot->signalAccount?->isActive(), 'telegram_bot', 'signal_account_required');
         $conn->update(['status' => ConnectionStatus::Active, 'paused_at' => null]);
         AuditLog::record('connection.resumed', $actor, $conn);
         ConnectionStatusChanged::dispatch($conn);

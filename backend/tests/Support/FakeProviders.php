@@ -53,6 +53,7 @@ trait FakeProviders
             'bridge.whatsapp.driver' => 'cloud',
             'bridge.telegram.driver' => 'bot',
             'bridge.destinations' => ['telegram'],
+            'bridge.signal.enabled' => false, // SignalDriverTest turns it on
             'bridge.whatsapp.phone_number_id' => self::PHONE_NUMBER_ID,
             'bridge.whatsapp.access_token' => 'fake-wa-token',
             'bridge.whatsapp.app_secret' => self::APP_SECRET,
@@ -99,6 +100,10 @@ trait FakeProviders
                 }
 
                 return $this->fakeBaileys($request);
+            }
+
+            if (isset($this->providerOverrides['other']) && ($r = ($this->providerOverrides['other'])($request))) {
+                return $r; // e.g. signal-cli in SignalDriverTest
             }
 
             return Http::response('not faked', 500);

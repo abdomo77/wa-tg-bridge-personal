@@ -41,13 +41,33 @@ class PruneBridgeData extends Command
                 $files++;
             }
         }
+        // signal-cli keeps a copy of every attachment the owner's Signal account receives (friends, groups):
+        // the bridge has fetched its destination's long before, so old files are deleted.
+        $signalFiles = $this->pruneSignalAttachments();
         MediaAttachment::query()->whereNull('purged_at')->where('expires_at', '<', now())->update(['purged_at' => now(), 'path' => null]);
 
         WhatsappIdentity::query()->whereNull('verified_at')->where('code_expires_at', '<', now()->subDay())->delete();
         DB::table('failed_jobs')->where('failed_at', '<', now()->subDays(7))->delete();
 
-        $this->info("Pruned {$deleted} message events, {$webhooks} webhook ids, {$files} temp files.");
+        $this->info("Pruned {$deleted} message events, {$webhooks} webhook ids, {$files} temp files, {$signalFiles} Signal attachments.");
 
         return self::SUCCESS;
+    }
+
+    private function pruneSignalAttachments(): int
+    {
+        $dir = rtrim((string) config('bridge.signal.data_dir'), '/').'/attachments';
+        if (! is_dir($dir)) {
+            return 0;
+        }
+        $cutoff = now()->subHours(max(1, (int) config('bridge.signal.attachment_ttl_hours')))->timestamp;
+        $count = 0;
+        foreach (new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($dir, \FilesystemIterator::SKIP_DOTS)) as $file) {
+            if ($file->isFile() && $file->getMTime() < $cutoff && @unlink($file->getPathname())) {
+                $count++;
+            }
+        }
+
+        return $count;
     }
 }

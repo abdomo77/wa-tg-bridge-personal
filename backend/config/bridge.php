@@ -60,7 +60,7 @@ return [
     |--------------------------------------------------------------------------
     | Destinations offered to users
     |--------------------------------------------------------------------------
-    | Each user picks where their messages go: "telegram" and/or "slack". Default: slack only when the old
+    | The owner picks where their messages go: "telegram", "slack" or "signal" (Signal: see 'signal' below). Default: slack only when the old
     | server-wide TELEGRAM_DRIVER=slack is set, Telegram otherwise.
     */
     'destinations' => array_values(array_filter(array_map('trim', explode(',', (string) env(
@@ -71,6 +71,7 @@ return [
     'quick_bots' => [
         'telegram' => array_values(array_filter(array_map('trim', explode(',', (string) env('BRIDGE_QUICK_TELEGRAM_BOTS', ''))))),
         'slack' => array_values(array_filter(array_map('trim', explode(',', (string) env('BRIDGE_QUICK_SLACK_BOTS', ''))))),
+        'signal' => array_values(array_filter(array_map('trim', explode(',', (string) env('BRIDGE_QUICK_SIGNAL_BOTS', ''))))),
     ],
 
     /*
@@ -92,6 +93,31 @@ return [
         // it stayed unchanged for this many seconds, with its latest text.
         'settle_seconds' => (int) env('SLACK_SETTLE_SECONDS', 4),
         'max_download_bytes' => 100 * 1024 * 1024,
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Signal destination
+    |--------------------------------------------------------------------------
+    | The owner links their OWN Signal account as a linked device (QR) of the signal-cli daemon that
+    | runtime/start.sh runs inside the bridge container (keys under /state/signal). WhatsApp messages are sent
+    | from it to the destination number or username; replies arrive over the daemon's event stream
+    | (php artisan bridge:signal-listen). The daemon's HTTP API has NO authentication: it only listens on
+    | 127.0.0.1 inside the container, never publish it.
+    */
+    'signal' => [
+        'enabled' => (bool) env('BRIDGE_SIGNAL_ENABLED', true),
+        'url' => env('SIGNAL_CLI_URL', 'http://127.0.0.1:8091'),
+        'device_name' => env('SIGNAL_DEVICE_NAME', 'Personal Bridge'),
+        // How long the QR code is shown. finishLink keeps waiting up to link_wait_seconds, so a scan in the last
+        // seconds still completes. Both below the database queue's retry_after (90 s).
+        'link_timeout_seconds' => min(60, max(20, (int) env('SIGNAL_LINK_TIMEOUT', 50))),
+        'link_wait_seconds' => 80,
+        'max_attachment_bytes' => (int) env('SIGNAL_MAX_ATTACHMENT_MB', 95) * 1024 * 1024,
+        // signal-cli stores the attachments of EVERY message the account receives (friends and groups too).
+        // bridge:prune deletes them after this many hours; the bridge fetches its destination's within minutes.
+        'data_dir' => env('SIGNAL_DATA_DIR', '/state/signal'),
+        'attachment_ttl_hours' => (int) env('SIGNAL_ATTACHMENT_TTL_HOURS', 72),
     ],
 
     /*
