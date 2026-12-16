@@ -57,6 +57,7 @@ class BridgeController extends Controller
             'destinations' => Destinations::available(),
             'slack_account' => $user->slack_account
                 ? array_intersect_key($user->slack_account, array_flip(['workspace', 'member']))
+                    + ['client_session' => ! empty($user->slack_account['client_token'])]
                 : (config('bridge.slack.user_token') && config('bridge.slack.signing_secret') ? ['manual' => true] : null),
             'slack_webhook' => rtrim(config('app.url'), '/').'/webhooks/slack',
             'telegram_mode' => Destinations::telegramMode(),

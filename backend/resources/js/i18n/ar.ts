@@ -36,6 +36,15 @@ export default {
         events: 'بعد الربط فعّل Event Subscriptions في Slack. حط الرابط في Request URL وضيف message.im ضمن أحداث المستخدم واحفظ.',
         https: 'استقبال الردود من Slack محتاج رابط HTTPS عام يوصل للمسار',
         confirm: 'تفصل Slack وتحذف بيانات الربط والبوت من الجسر؟ لإلغاء الصلاحيات بالكامل الغِ التثبيت من Slack كمان.',
+        client: {
+            title: 'الإرسال كأنه من تطبيق Slack (اختياري)', on: 'مفعّل', off: 'مش مفعّل',
+            explain: 'الرسايل اللي بتتبعت بتوكن التطبيق بيتكتب عليها إنها من app، وفيه AI agents مش بترد عليها. ضيف الـ session بتاعة متصفح مسجّل دخول في Slack بنفس الحساب، والجسر هيبعت الرسايل والملفات كأنك كتبتها بإيدك في Slack.',
+            step1: 'افتح app.slack.com في Chrome بنفس حساب Slack وافتح الـ workspace.',
+            step2: 'افتح DevTools ← Console وشغّل السطر ده. انسخ النتيجة اللي بتبدأ بـ xoxc-.',
+            step3: 'من DevTools ← Network اعمل right‑click على أي طلب رايح لـ /api/… ← Copy ← Copy as cURL. من جزء الـ cookie انسخ d=xoxd-… و dbd=… والصقهم مع بعض، زي d=xoxd-…; dbd=v1-signed-…',
+            warning: 'القيم دي بتدّي صلاحية كاملة على حسابك في Slack. متشاركهاش ومتعملش Sign out من المتصفح ده: الخروج أو تغيير الباسورد بيلغي الـ session ولازم تلصق قيم جديدة.',
+            save: 'حفظ الـ session', replace: 'تغيير الـ session', remove: 'حذف الـ session',
+        },
     },
     pairing: { waQrRefreshing: 'بيعمل QR جديد…', waQrAuto: 'الـ QR بيتجدد لوحده. سيب الصفحة مفتوحة وامسح الكود اللي ظاهر.', waSession: 'جلسة واتساب (واتساب ويب)', waScan: 'من موبايل رقم الجسر: واتساب ← الأجهزة المرتبطة ← ربط جهاز، وامسح الكود ده.', waConnected: 'متصل بالرقم', waState: 'الحالة', waUnlink: 'فك ربط الرقم', waUnlinkConfirm: 'فك ربط رقم الجسر؟ الرسائل هتقف لحد ما يتمسح QR جديد.', waServiceDown: 'خدمة baileys-service مش شغالة. شغّلها (npm start).', waWarning: 'اتصال واتساب ويب غير رسمي: مخالف لشروط واتساب والرقم ممكن يتحظر. استخدم رقم مخصص.' },
 };

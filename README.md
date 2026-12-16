@@ -48,6 +48,20 @@ bash <(curl -fsSL https://raw.githubusercontent.com/abdomo77/wa-tg-bridge-person
 5. في الجسر اختار **أكمل الإعداد** واكتب اسم البوت أو معرّف العضو، واختبره وفعّل التحويل. الاختبار بيبعت `@bot Hi` من حسابك. ردود البوت في المحادثة الخاصة دي ممكن توصل واتساب حتى لو بدأت الكلام من Slack.
 6. لتغيير مسار شغّال اختار الوجهة الجديدة واضغط **تغيير الوجهة** ثم اختبر وفعّل. لفصل حسابك اضغط **فصل Slack** وألغِ صلاحيات التطبيق من Slack. لو بدأت بـ Slack بس، تقدر تضيف تيليجرام لاحقًا بأمر `bash start.sh --telegram` من مجلد المشروع.
 
+### الإرسال كأنه من تطبيق Slack (اختياري)
+
+الرسايل اللي بتتبعت بتوكن `xoxp-` بيتكتب عليها إنها جاية من app، وفيه AI agents مش بتستقبلها أو مش بترد عليها. لو البوت بيرد عليك لما تكلمه من Slack بنفسك بس مش بيرد على رسايل الجسر، فعّل الخطوة دي. الجسر هيبعت الرسايل والملفات بنفس الـ session اللي تطبيق Slack بيستخدمها، وباقي الطلبات بتفضل بالـ `xoxp-`.
+
+1. افتح `https://app.slack.com` في Chrome **بنفس حساب Slack اللي ربطته** وافتح الـ workspace.
+2. **الـ token:** افتح DevTools ← Console وشغّل السطر ده، وانسخ النتيجة اللي بتبدأ بـ `xoxc-`:
+   ```js
+   JSON.parse(localStorage.localConfig_v2).teams[location.pathname.split('/')[2]].token
+   ```
+3. **الـ cookies:** محتاج `d` و`dbd` مع بعض. من DevTools ← **Network** اكتب `api` في الفلتر واضغط أي محادثة. اعمل right‑click على أي طلب لـ `/api/...` ← **Copy** ← **Copy as cURL**. من جزء الـ cookie (`-b '...'`) خد `d=xoxd-...` و`dbd=v1-...`. ممكن كمان تلصق الـ cookie كله والجسر هياخد الاتنين دول بس.
+4. في لوحة الجسر افتح **الاتصالات ← Slack ← الإرسال كأنه من تطبيق Slack**، الصق الـ token والـ cookies واضغط **حفظ الـ session**. الجسر بيتأكد إنها شغّالة وإنها لنفس الحساب.
+
+> القيم دي بتدّي صلاحية كاملة على حسابك، فمتشاركهاش. الـ session بتتلغي لو عملت **Sign out** من المتصفح ده أو غيّرت الباسورد، وساعتها الإرسال هيفشل بـ `invalid_auth`. كرّر الخطوات 2–4 واضغط **تغيير الـ session**. ده API داخلي في Slack ومش مدعوم رسميًا.
+
 ### ربط Signal بحسابك
 
 تقدر تخلّي رسايلك توصل لأي رقم أو username على **Signal**، زي AI agent، **من حساب Signal بتاعك إنت**. الرد بيرجعلك على واتساب. مش محتاج أي مفاتيح أو إعداد وقت التثبيت.
@@ -122,6 +136,20 @@ Slack replies require a public HTTPS endpoint. **Slack only** skips Telegram cre
 4. In Slack enable **Event Subscriptions**. Paste the dashboard’s webhook URL into **Request URL** and wait for **Verified**. Add `message.im` under **Subscribe to events on behalf of users**, save, and reinstall as yourself if prompted.
 5. Choose **Finish setup**, enter the bot name or member ID, test and activate. The test sends `@bot Hi` from your Slack account. Replies from the selected bot in this DM can reach WhatsApp even if you started the conversation in Slack.
 6. To switch an existing route, select the new account tab, choose **Change destination**, then test and activate. To disconnect, choose **Unlink Slack** and revoke access in Slack. If you started with Slack only, run `bash start.sh --telegram` in the project directory to add Telegram later.
+
+### Send like the Slack app (optional)
+
+Messages sent with the `xoxp-` token carry an app attribution, and some AI agents never receive or ignore them. If your bot answers you when you write to it in Slack but not when the bridge does, add a Slack client session. The bridge then posts messages and files with the same session the Slack app uses. Lookups, downloads and events keep using the `xoxp-` token.
+
+1. Open `https://app.slack.com` in Chrome **with the same Slack account you connected** and open the workspace.
+2. **Token:** open DevTools → Console, run this line and copy the result that starts with `xoxc-`:
+   ```js
+   JSON.parse(localStorage.localConfig_v2).teams[location.pathname.split('/')[2]].token
+   ```
+3. **Cookies:** you need both `d` and `dbd`. In DevTools → **Network**, filter by `api` and open any conversation. Right-click a request to `/api/...` → **Copy** → **Copy as cURL**. From its cookie part (`-b '...'`) take `d=xoxd-...` and `dbd=v1-...`. You can also paste the whole cookie value; the bridge keeps only those two.
+4. In the dashboard open **Connections → Slack → Send like the Slack app**, paste the token and cookies and click **Save session**. The bridge checks that the session works and belongs to the same member.
+
+> These values give full access to your Slack account. Keep them private. Signing out of that browser or changing your password ends the session, and sending then fails with `invalid_auth`. Repeat steps 2–4 and click **Replace session**. This is an internal Slack API without official support.
 
 ### Connect your own Signal account
 
