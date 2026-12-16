@@ -106,7 +106,8 @@ return [
     | 127.0.0.1 inside the container, never publish it.
     */
     'signal' => [
-        'enabled' => (bool) env('BRIDGE_SIGNAL_ENABLED', true),
+        // Off unless signal-cli runs next to the bridge: runtime/start.sh turns it on in the Docker image.
+        'enabled' => (bool) env('BRIDGE_SIGNAL_ENABLED', false),
         'url' => env('SIGNAL_CLI_URL', 'http://127.0.0.1:8091'),
         'device_name' => env('SIGNAL_DEVICE_NAME', 'Personal Bridge'),
         // How long the QR code is shown. finishLink keeps waiting up to link_wait_seconds, so a scan in the last

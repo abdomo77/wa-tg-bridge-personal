@@ -38,12 +38,16 @@ php artisan queue:work --sleep=1 --timeout=75 &
 php artisan schedule:work &
 (cd ../baileys-service && exec node --env-file=/state/service.env src/index.js) &
 if [[ $BRIDGE_SIGNAL_ENABLED == true ]]; then
-    signal-cli --config /state/signal --trust-new-identities always daemon --http 127.0.0.1:8091 \
-        --receive-mode on-start --no-receive-stdout --ignore-stories --ignore-avatars --ignore-stickers &
+    # Each runs in its own restart loop: a Signal failure never stops WhatsApp, Telegram or Slack (wait -n below).
+    (while :; do
+        signal-cli --config /state/signal --trust-new-identities always daemon --http 127.0.0.1:8091 \
+            --receive-mode on-start --no-receive-stdout --ignore-stories --ignore-avatars --ignore-stickers || true
+        sleep 15
+    done) &
     # Replies from the Signal destination (reconnects by itself while signal-cli starts).
-    php artisan bridge:signal-listen &
+    (while :; do php artisan bridge:signal-listen || true; sleep 15; done) &
     # Waiting for a QR scan takes up to 85 s: a worker of its own keeps forwarding moving meanwhile.
-    php artisan queue:work --queue=signal-link --sleep=1 --timeout=90 --tries=1 &
+    (while :; do php artisan queue:work --queue=signal-link --sleep=1 --timeout=90 --tries=1 || true; sleep 15; done) &
 fi
 wait -n || exit 1
 exit 1
