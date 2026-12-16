@@ -6,6 +6,7 @@ use App\Bridge\Contracts\TelegramGateway;
 use App\Bridge\Contracts\WhatsAppGateway;
 use App\Bridge\Messages\NormalizedMessage;
 use App\Bridge\Services\ConnectionManager;
+use App\Bridge\Services\SignalAccountManager;
 use App\Bridge\Services\WhatsAppNotifier;
 use App\Bridge\Support\Destinations;
 use App\Bridge\Support\DownloadedFile;
@@ -129,6 +130,12 @@ class ForwardToTelegram extends ForwardJob
         }
         if (in_array($code, ['forbidden', 'chat_not_found', 'bot_identity_changed'], true)) {
             $conn->telegramBot?->update(['health_status' => 'down', 'last_error' => $code]);
+        }
+        // Signal refused the account itself: the owner removed the linked device from their phone.
+        if ($code === 'forbidden' && $conn->telegramBot?->platform === Destinations::SIGNAL && $conn->telegramBot->signalAccount) {
+            app(SignalAccountManager::class)->markRevoked($conn->telegramBot->signalAccount, 'signal_device_removed');
+
+            return; // markRevoked pauses the bridge and tells the owner on WhatsApp
         }
         if ($conn->whatsappIdentity?->wa_id && $conn->whatsappIdentity->serviceWindowOpen()) {
             app(WhatsAppNotifier::class)->notify(

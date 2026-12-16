@@ -41,11 +41,12 @@ const live = computed(() => props.status === 'active');
             <!-- Selected destination -->
             <div class="flex flex-col items-center text-center">
                 <div v-if="platform === 'slack'" class="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#611f69] text-xl font-bold text-white">S</div>
+                <div v-else-if="platform === 'signal'" class="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#3A76F0] text-xl font-bold text-white">S</div>
                 <div v-else class="flex h-12 w-12 items-center justify-center rounded-2xl bg-tg/15 text-tg-deep dark:text-tg">
                     <svg viewBox="0 0 24 24" class="h-6 w-6" fill="currentColor" aria-hidden="true"><path d="M21.9 4.3 18.7 19.4c-.2 1-.9 1.3-1.7.8l-4.8-3.5-2.3 2.2c-.3.3-.5.5-1 .5l.3-4.9 8.9-8c.4-.3-.1-.5-.6-.2l-11 6.9-4.7-1.5c-1-.3-1-1 .2-1.5L20.5 3c.9-.3 1.6.2 1.4 1.3Z"/></svg>
                 </div>
-                <p class="mt-2 text-xs muted">{{ platform === 'slack' ? 'Slack' : t('diagram.bot') }}</p>
-                <p class="mt-0.5 font-mono text-[13px]" dir="ltr">{{ bot ? '@' + bot : '—' }}</p>
+                <p class="mt-2 text-xs muted">{{ platform === 'slack' ? 'Slack' : platform === 'signal' ? 'Signal' : t('diagram.bot') }}</p>
+                <p class="mt-0.5 font-mono text-[13px]" dir="ltr">{{ bot ? (platform === 'telegram' || !platform ? '@' + bot : bot) : '—' }}</p>
             </div>
         </div>
     </div>

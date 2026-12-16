@@ -12,6 +12,7 @@ import StatusBadge from '@/components/StatusBadge.vue';
 import ConnectionDiagram from '@/components/ConnectionDiagram.vue';
 import SlackAccountLink from '@/components/SlackAccountLink.vue';
 import TelegramAccountLink from '@/components/TelegramAccountLink.vue';
+import SignalAccountLink from '@/components/SignalAccountLink.vue';
 
 const { t, te, locale } = useI18n();
 const state = ref<BridgeState | null>(null);
@@ -37,6 +38,10 @@ const platform = computed<Platform>(() => picked.value ?? (state.value?.destinat
 const mustPick = computed(() => (state.value?.destinations.length ?? 0) > 1 && !picked.value);
 // Telegram account mode: the user's own Telegram account must be linked before picking a bot.
 const needsAccount = computed(() => platform.value === 'telegram' && state.value?.telegram_mode === 'account' && state.value.telegram_account?.status !== 'active');
+// Signal: the owner's own Signal account must be linked (QR) before picking the contact.
+const needsSignal = computed(() => platform.value === 'signal' && state.value?.signal_account?.status !== 'active');
+const platformDot = (p: Platform) => (p === 'telegram' ? 'bg-tg' : p === 'signal' ? 'bg-[#3A76F0]' : 'bg-[#E01E5A]');
+const botLabel = (b: { platform: Platform; username: string }) => (b.platform === 'telegram' ? '@' + b.username : b.username);
 const quickBots = computed(() => state.value?.quick_bots[platform.value] ?? []);
 const testing = computed(() => {
     const b = verifiedBot.value;
@@ -160,7 +165,7 @@ onUnmounted(() => clearInterval(timer));
                             class="rounded-xl border border-[var(--border)] p-4 text-start transition hover:border-zinc-400 hover:bg-[var(--surface-2)] focus-visible:outline-2"
                             @click="picked = p">
                         <span class="flex items-center gap-2 font-medium">
-                            <span class="h-2.5 w-2.5 rounded-full" :class="p === 'telegram' ? 'bg-tg' : 'bg-[#E01E5A]'" />{{ t(`onboarding.platform.${p}`) }}
+                            <span class="h-2.5 w-2.5 rounded-full" :class="platformDot(p)" />{{ t(`onboarding.platform.${p}`) }}
                         </span>
                         <span class="mt-1 block text-sm muted">{{ t(`onboarding.platformHelp.${p}`, { bridge: bridgeBot }) }}</span>
                     </button>
@@ -177,9 +182,23 @@ onUnmounted(() => clearInterval(timer));
                 <div v-else-if="needsAccount" class="card p-6">
                     <TelegramAccountLink @linked="load" />
                 </div>
+                <div v-else-if="needsSignal" class="card p-6">
+                    <SignalAccountLink :failed="state.signal_account?.last_error" @linked="load" />
+                </div>
 
                 <div v-else class="card p-6">
-                    <template v-if="platform === 'slack'">
+                    <template v-if="platform === 'signal'">
+                        <h3 class="font-medium">{{ t('onboarding.signalTitle') }}</h3>
+                        <p v-if="state.signal_account?.number" class="mt-1 text-xs muted">
+                            {{ t('onboarding.fromSignal') }} <bdi dir="ltr" class="font-mono">{{ state.signal_account.number }}</bdi>
+                        </p>
+                        <ol class="mt-3 list-decimal space-y-1.5 ps-5 text-sm muted">
+                            <li>{{ t('onboarding.signal1') }}</li>
+                            <li>{{ t('onboarding.signal2') }}</li>
+                            <li>{{ t('onboarding.signal3') }}</li>
+                        </ol>
+                    </template>
+                    <template v-else-if="platform === 'slack'">
                         <h3 class="font-medium">{{ t('onboarding.slackTitle') }}</h3>
                         <ol class="mt-3 list-decimal space-y-1.5 ps-5 text-sm muted">
                             <li>{{ t('onboarding.slack1') }}</li>
@@ -217,8 +236,8 @@ onUnmounted(() => clearInterval(timer));
                         </div>
                     </div>
                     <form class="mt-5 flex gap-2" @submit.prevent="startBot">
-                        <label class="sr-only" for="bot">{{ platform === 'slack' ? t('connections.slackBot') : t('onboarding.botLabel') }}</label>
-                        <input id="bot" v-model="botUsername" class="input font-mono" dir="ltr" :placeholder="platform === 'slack' ? t('onboarding.slackPlaceholder') : t('onboarding.botPlaceholder')" required />
+                        <label class="sr-only" for="bot">{{ platform === 'slack' ? t('connections.slackBot') : platform === 'signal' ? t('connections.signalDest') : t('onboarding.botLabel') }}</label>
+                        <input id="bot" v-model="botUsername" class="input font-mono" dir="ltr" :placeholder="platform === 'signal' ? t('onboarding.signalPlaceholder') : platform === 'slack' ? t('onboarding.slackPlaceholder') : t('onboarding.botPlaceholder')" required />
                         <button class="btn-primary shrink-0" :disabled="busy">{{ t('onboarding.connectBot') }}</button>
                     </form>
                 </div>
@@ -241,7 +260,7 @@ onUnmounted(() => clearInterval(timer));
                     </form>
                 </details>
             </div>
-            <Alert v-for="b in state.bots.filter((b) => b.status === 'failed')" :key="b.id" tone="error">@{{ b.username }} — {{ explain(b.last_error) }}</Alert>
+            <Alert v-for="b in state.bots.filter((b) => b.status === 'failed')" :key="b.id" tone="error">{{ botLabel(b) }} — {{ explain(b.last_error) }}</Alert>
         </section>
 
         <!-- Step 3: test + consent + activate -->
@@ -251,7 +270,7 @@ onUnmounted(() => clearInterval(timer));
                 <div class="flex items-center justify-between gap-4">
                     <div>
                         <h3 class="font-medium">{{ t('onboarding.testTitle') }}</h3>
-                        <p class="mt-1 text-sm muted">{{ verifiedBot.platform === 'slack' ? t('onboarding.slackTestHelp') : state.telegram_mode === 'account' ? t('onboarding.accountTestHelp') : t('onboarding.testHelp') }}</p>
+                        <p class="mt-1 text-sm muted">{{ verifiedBot.platform === 'signal' ? t('onboarding.signalTestHelp') : verifiedBot.platform === 'slack' ? t('onboarding.slackTestHelp') : state.telegram_mode === 'account' ? t('onboarding.accountTestHelp') : t('onboarding.testHelp') }}</p>
                     </div>
                     <StatusBadge v-if="verifiedBot.test_passed_at && !testing" status="verified" />
                 </div>

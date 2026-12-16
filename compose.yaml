@@ -8,6 +8,8 @@ services:
     restart: unless-stopped
     environment:
       BRIDGE_DOMAIN: ${BRIDGE_DOMAIN:-}
+      # false in .bridge.env hides the Signal destination (it is on wherever the image has signal-cli)
+      BRIDGE_SIGNAL_ENABLED: ${BRIDGE_SIGNAL_ENABLED:-}
     ports:
       - "${BRIDGE_HTTP:-127.0.0.1:8000:8000}"
       - "${BRIDGE_HTTPS:-127.0.0.1:8443:8443}"

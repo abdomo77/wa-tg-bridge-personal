@@ -4,7 +4,11 @@ export interface User {
     notification_preferences: { email_on_failure: boolean; email_on_disconnect: boolean };
     transfer_consent_at: string | null; created_at: string;
 }
-export type Platform = 'telegram' | 'slack';
+export type Platform = 'telegram' | 'slack' | 'signal';
+export interface SignalAccount {
+    status: 'pending' | 'active' | 'expired' | 'revoked' | 'error'; number?: string | null; last_error?: string | null;
+    linked_at?: string | null; link_uri?: string | null; link_expires_at?: string | null;
+}
 export interface TelegramAccount {
     status: 'none' | 'pending' | 'active' | 'revoked' | 'error'; username?: string | null; display_name?: string | null;
     last_error?: string | null; step?: 'qr' | 'code_sent' | 'password_needed' | 'open' | 'logged_out' | 'service_down' | 'disabled' | null;
@@ -23,6 +27,7 @@ export interface BridgeState {
     slack_webhook: string;
     destinations: Platform[]; telegram_mode: 'bot' | 'account'; quick_bots: Partial<Record<Platform, string[]>>;
     telegram_account: Omit<TelegramAccount, 'step' | 'qr_url' | 'password_hint' | 'via_app'> | null;
+    signal_account: SignalAccount | null;
     whatsapp: { id: number; phone: string; verified: boolean; verified_at: string | null; code_expires_at: string | null; window_open: boolean } | null;
     bots: Bot[];
     connection: { id: number; status: 'active' | 'paused'; version: number; activated_at: string; bot: Bot } | null;

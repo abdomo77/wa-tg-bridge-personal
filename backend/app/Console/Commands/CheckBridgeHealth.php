@@ -22,7 +22,11 @@ class CheckBridgeHealth extends Command
                 $status = 'healthy';
                 $error = null;
                 try {
-                    $chat = Destinations::gateway($bot)->getChat($bot->telegram_account_id ? '@'.$bot->username : $bot->telegram_id);
+                    $chat = Destinations::gateway($bot)->getChat(match (true) {
+                        (bool) $bot->telegram_account_id => '@'.$bot->username,
+                        $bot->platform === Destinations::SIGNAL => (string) $bot->username, // routing stays on the verified ACI
+                        default => $bot->telegram_id,
+                    });
                     if (isset($chat['username']) && strcasecmp($chat['username'], $bot->username) !== 0) {
                         $bot->username = $chat['username']; // username changed; routing uses the immutable id anyway
                     }

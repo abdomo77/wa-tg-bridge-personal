@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Bridge\Services\BotVerification;
 use App\Bridge\Services\ConnectionManager;
 use App\Bridge\Services\PhoneVerification;
+use App\Bridge\Services\SignalAccountManager;
 use App\Bridge\Services\TelegramAccountManager;
 use App\Bridge\Support\BusinessNumber;
 use App\Bridge\Support\Destinations;
@@ -62,6 +63,7 @@ class BridgeController extends Controller
             'telegram_mode' => Destinations::telegramMode(),
             'quick_bots' => array_intersect_key((array) config('bridge.quick_bots'), array_flip(Destinations::available())),
             'telegram_account' => $this->accountPayload($user->telegramAccount()->first()),
+            'signal_account' => Destinations::enabled(Destinations::SIGNAL) ? app(SignalAccountManager::class)->status($user) : null,
             'whatsapp' => $identity ? [
                 'id' => $identity->id,
                 'phone' => $identity->phone_e164,
@@ -148,10 +150,14 @@ class BridgeController extends Controller
         if ($bot->telegram_account_id && ! $bot->telegramAccount?->isActive()) {
             throw ValidationException::withMessages(['telegram' => __('bridge.telegram_account_required')]);
         }
+        if ($bot->platform === Destinations::SIGNAL && ! $bot->signalAccount?->isActive()) {
+            throw ValidationException::withMessages(['signal' => __('bridge.signal_account_required')]);
+        }
         $bot->update(['test_started_at' => now()]);
         try {
             Destinations::gateway($bot)->sendMessage($bot->address(), match (true) {
                 $bot->platform === Destinations::SLACK => 'Hi', // a person greeting the Slack bot / agent in its DM
+                $bot->platform === Destinations::SIGNAL => 'Hi', // a person greeting the contact on Signal
                 (bool) $bot->telegram_account_id => '/start', // a normal user: /start is what any person sends first
                 default => "/ping\nWhatsApp bridge connection test. Any reply confirms the connection.",
             });
